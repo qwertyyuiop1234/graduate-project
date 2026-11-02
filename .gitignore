@@ -1,0 +1,17 @@
+# OS · Office 임시 파일
+.DS_Store
+~$*
+
+# 에이전트 작업 상태 (로컬 전용)
+.omc/
+
+# 비밀값 (LLM API 키 등은 환경 변수로만)
+.env
+.env.*
+
+# 실제 발표자료·샘플 데이터는 커밋하지 않음 (AGENTS.md §11)
+conference-lab/prototype/data/
+
+# Python (uv)
+__pycache__/
+.venv/

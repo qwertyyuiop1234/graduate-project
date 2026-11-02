@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conference Lab 목업</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  :root {
+    --bg: #f6f6f7; --surface: #fff; --surface-2: #fafafa; --line: #e4e4e7; --line-2: #d4d4d8;
+    --text: #18181b; --muted: #71717a; --faint: #a1a1aa;
+    --accent: #4f46e5; --accent-soft: #eef2ff;
+    --fact: #15803d; --fact-soft: #f0fdf4; --fact-line: #bbf7d0;
+    --ai: #7c3aed; --ai-soft: #faf5ff; --ai-line: #e9d5ff;
+    --warn: #b91c1c; --warn-soft: #fef2f2;
+    --common: #f1f1f3;
+    --r101: #4f46e5; --r102: #0891b2; --r103: #ca8a04; --r104: #db2777;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--text); font-family: Pretendard, system-ui, -apple-system, sans-serif; font-size: 15px; }
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
+  textarea, input { font: inherit; color: inherit; }
+
+  /* ---------- top bar ---------- */
+  .topbar { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  .topbar-in { max-width: 1200px; margin: 0 auto; padding: 0 16px; height: 56px; display: flex; align-items: center; gap: 12px; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 800; letter-spacing: -0.02em; }
+  .logo-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--text); color: #fff; display: grid; place-items: center; font-size: 13px; }
+  .logo small { font-weight: 500; color: var(--faint); font-size: 12px; }
+  .spacer { flex: 1; }
+  .profile-btn { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; background: var(--surface); }
+  .avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+
+  .tabbar { max-width: 1200px; margin: 0 auto; padding: 0 16px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .tabbar::-webkit-scrollbar { display: none; }
+  .tab { padding: 10px 14px; font-size: 14px; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+  .tab.on { color: var(--text); border-color: var(--text); font-weight: 600; }
+  .tab.conf { font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 6px; }
+  .tab.conf::after { content: '▾'; font-size: 10px; color: var(--faint); }
+
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 96px; }
+  .demo-note { font-size: 12px; color: var(--faint); margin-bottom: 14px; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+  .card-h { display: flex; align-items: center; gap: 4px 8px; padding: 14px 16px 0; flex-wrap: wrap; }
+  .card-h h2 { white-space: nowrap; }
+  .card-h h2 { font-size: 15px; font-weight: 700; }
+  .card-h .sub { font-size: 12px; color: var(--muted); }
+  .card-b { padding: 12px 16px 16px; }
+  .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .pill.now { background: #fee2e2; border-color: #fecaca; color: var(--warn); }
+  .pill.conflict { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
+  .pill.mat { background: var(--accent-soft); border-color: #c7d2fe; color: var(--accent); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: var(--surface); }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--text); color: #fff; border-color: var(--text); }
+  .btn.primary:hover { background: #27272a; }
+  .btn.sm { padding: 5px 9px; font-size: 12px; }
+  .star { font-size: 18px; line-height: 1; color: var(--line-2); padding: 4px; }
+  .star.on { color: #f59e0b; }
+
+  /* ---------- landing ---------- */
+  .landing-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 12px 0 18px; flex-wrap: wrap; }
+  .landing-h h1 { font-size: 24px; letter-spacing: -0.02em; }
+  .landing-h p { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .conf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .conf-card { padding: 18px; display: flex; flex-direction: column; gap: 10px; min-height: 170px; transition: border-color .15s, box-shadow .15s; }
+  .conf-card:hover { border-color: var(--line-2); box-shadow: 0 4px 16px rgba(0,0,0,.06); }
+  .conf-card .badge { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 13px; }
+  .conf-card h3 { font-size: 17px; letter-spacing: -0.01em; }
+  .conf-card .meta { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .conf-card .foot { margin-top: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  .conf-card.disabled { opacity: .6; }
+  .fab { position: fixed; right: 24px; bottom: 24px; width: 56px; height: 56px; border-radius: 50%; background: var(--text); color: #fff; font-size: 28px; font-weight: 300; box-shadow: 0 8px 24px rgba(0,0,0,.2); display: grid; place-items: center; z-index: 15; }
+
+  /* ---------- home ---------- */
+  .home-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .conf-title { margin-bottom: 16px; }
+  .conf-title h1 { font-size: 22px; letter-spacing: -0.02em; }
+  .conf-title p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .day-tabs { display: flex; gap: 4px; margin-left: auto; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+  .day-tabs span { font-size: 12px; padding: 4px 10px; border-radius: 6px; color: var(--muted); }
+  .day-tabs span.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+  /* ---------- vertical timetable (기획서 7p 기준) ---------- */
+  .vt-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .vt-stat { border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; background: var(--surface-2); min-width: 0; }
+  .vt-stat b { display: block; font-size: 18px; letter-spacing: -0.02em; }
+  .vt-stat span { font-size: 11px; color: var(--muted); }
+  .vt-stat.now b { color: #ef4444; }
+  .vt-stat.mine b { color: #d97706; }
+  .vt-stat.rec b { color: var(--accent); }
+  .vt-tools { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 10px; flex-wrap: wrap; }
+  .chip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; }
+  .chip.on { background: var(--text); color: #fff; border-color: var(--text); }
+  .vt-scroll { overflow-x: auto; }
+  .vt { --gut: 46px; --gap: 6px; min-width: 560px; }
+  .vt-head { display: grid; grid-template-columns: var(--gut) repeat(4, minmax(0, 1fr)); gap: var(--gap); margin-bottom: 8px; }
+  .vt-col-h { border-top: 4px solid var(--c); background: color-mix(in srgb, var(--c) 7%, white); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .vt-col-h:hover { background: color-mix(in srgb, var(--c) 14%, white); }
+  .vt-col-h b { font-size: 14px; color: color-mix(in srgb, var(--c) 80%, black); }
+  .vt-col-h span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vt-col-h em { font-style: normal; font-size: 11px; font-weight: 700; min-height: 15px; }
+  .vt-col-h em .s { color: #d97706; } .vt-col-h em .r { color: var(--accent); }
+  .vt-body { position: relative; }
+  .vt-line { position: absolute; left: var(--gut); right: 0; border-top: 1px solid var(--line); }
+  .vt-line.half { border-top: 1px dashed #efeff1; }
+  .vt-hr { position: absolute; left: 0; width: calc(var(--gut) - 8px); text-align: right; transform: translateY(-50%); font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .vt-cols { position: absolute; top: 0; bottom: 0; right: 0; left: calc(var(--gut) + var(--gap)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+  .vt-col { position: relative; }
+  .vt-sess { position: absolute; left: 0; right: 0; display: flex; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--c) 6%, white); border: 1px solid color-mix(in srgb, var(--c) 30%, white); }
+  .vt-sess-bar { width: 16px; flex: none; background: var(--c); color: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .vt-sess-bar span { writing-mode: vertical-rl; font-size: 10px; font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
+  .vt-slots { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .vt-talk { flex: 1; min-height: 0; padding: 3px 6px; border-top: 1px solid color-mix(in srgb, var(--c) 16%, white); display: flex; flex-direction: column; gap: 1px; overflow: hidden; position: relative; transition: background .12s, opacity .12s; }
+  .vt-talk:first-child { border-top: 0; }
+  .vt-talk:hover { background: color-mix(in srgb, var(--c) 14%, white); }
+  .vt-tm { line-height: 1.25; font-size: 10px; font-weight: 700; color: color-mix(in srgb, var(--c) 75%, black); font-variant-numeric: tabular-nums; }
+  .vt-ttl { font-size: 11px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .vt-talk.starred { background: color-mix(in srgb, var(--c) 18%, white); box-shadow: inset 3px 0 0 #f59e0b; }
+  .vt-talk.is-rec:not(.starred) { box-shadow: inset 3px 0 0 var(--accent); }
+  .vt-talk.live { outline: 2px solid #ef4444; outline-offset: -2px; border-radius: 4px; }
+  .vt-talk.conflict::after { content: '겹침'; position: absolute; right: 4px; top: 4px; font-size: 9px; font-weight: 800; color: #c2410c; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 4px; padding: 0 3px; }
+  .vt-talk.dim { opacity: .25; }
+  .mk-star { font-style: normal; color: #f59e0b; } .mk-rec { font-style: normal; color: var(--accent); }
+  .vt-commons { position: absolute; top: 0; bottom: 0; right: 0; left: calc(var(--gut) + var(--gap)); pointer-events: none; }
+  .vt-common { position: absolute; left: 0; right: 0; margin: 2px 0; background: repeating-linear-gradient(135deg, #ececef 0 6px, #f6f6f8 6px 12px); border: 1px solid var(--line-2); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2px; }
+  .vt-common b { font-size: 13px; color: #3f3f46; }
+  .vt-common span { font-size: 11px; color: var(--muted); }
+  .vt-now { position: absolute; left: calc(var(--gut) - 4px); right: 0; border-top: 2px solid #ef4444; z-index: 3; pointer-events: none; }
+  .vt-now::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
+  .vt-now span { position: absolute; right: 0; top: -19px; font-size: 10px; font-weight: 800; color: #fff; background: #ef4444; border-radius: 4px; padding: 1px 6px; }
+  .vt-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11px; color: var(--muted); margin-top: 14px; }
+  .vt-legend .lg { display: inline-flex; align-items: center; gap: 5px; }
+  .vt-legend .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  @media (max-width: 620px) { .vt-common { align-items: flex-start; padding-left: 14px; text-align: left; } }
+  @media (max-width: 520px) { .vt-stats { grid-template-columns: 1fr 1fr 1fr; } .vt-stat b { font-size: 15px; } }
+  .talk-head > div, .ai-item > div { min-width: 0; overflow-wrap: anywhere; }
+
+  .loc-row { display: flex; gap: 12px; align-items: flex-start; }
+  .loc-ico { width: 36px; height: 36px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; font-size: 16px; }
+  .loc-row b { display: block; font-size: 14px; }
+  .loc-row span { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+  .rec { padding: 12px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+  .rec:first-child { border-top: 0; padding-top: 0; }
+  .rec-title { font-size: 14px; font-weight: 600; line-height: 1.4; }
+  .rec-meta { font-size: 12px; color: var(--muted); }
+  .rec-why { font-size: 12px; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 5px 8px; line-height: 1.45; }
+  .rec-actions { display: flex; gap: 6px; }
+
+  .floor svg { width: 100%; height: auto; display: block; }
+  .floor .room { cursor: pointer; }
+  .floor .room:hover rect { filter: brightness(.95); }
+  .floor-legend { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
+
+  /* ---------- talks tab (circles) ---------- */
+  .circles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; }
+  .circle { aspect-ratio: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 14%; gap: 6px; border: 1px solid var(--line); background: var(--surface); transition: transform .15s, box-shadow .15s; }
+  .circle:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+  .circle.big { max-width: 420px; width: 100%; justify-self: center; background: var(--text); color: #fff; border: 0; }
+  .circle.big .n { font-size: 44px; font-weight: 800; letter-spacing: -0.03em; }
+  .circle.big .lbl { font-size: 20px; font-weight: 700; }
+  .circle.big .nxt { font-size: 13px; color: #d4d4d8; line-height: 1.5; }
+  .room-circles { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 460px; justify-self: center; width: 100%; }
+  .room-circles .circle { padding: 12%; }
+  .room-circles .rn { font-size: 22px; font-weight: 800; }
+  .room-circles .tr { font-size: 12px; font-weight: 600; }
+  .room-circles .cur { font-size: 11px; color: var(--muted); line-height: 1.4; }
+
+  /* ---------- room ---------- */
+  .room-tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .room-tab { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 600; color: var(--muted); }
+  .room-tab.on { background: var(--text); color: #fff; border-color: var(--text); }
+  .search { margin-left: auto; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 0 10px; height: 34px; min-width: 200px; }
+  .search input { border: 0; outline: 0; background: none; font-size: 13px; width: 100%; }
+  .room-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 16px; border-bottom: 1px solid var(--line); }
+  .room-head h1 { font-size: 20px; }
+  .room-head span { font-size: 13px; color: var(--muted); }
+  .room-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  .row { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row.common { background: var(--common); color: var(--muted); font-size: 13px; }
+  .row.common b { color: var(--text); font-weight: 600; }
+  .row.session { background: var(--surface-2); font-size: 13px; font-weight: 700; gap: 8px; flex-wrap: wrap; }
+  .row.talk { cursor: pointer; }
+  .row.talk:hover { background: #fafaff; }
+  .row.talk.live { box-shadow: inset 3px 0 0 #ef4444; }
+  .row .t { width: 48px; flex: none; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .row .main { flex: 1; min-width: 0; }
+  .row .ttl { font-size: 14px; font-weight: 600; line-height: 1.4; }
+  .row .desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .row .tags { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
+  .row.hidden { display: none; }
+
+  .mini-sched .it { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .mini-sched .it:first-child { border-top: 0; }
+  .mini-sched .tm { font-weight: 700; width: 44px; flex: none; }
+  .mini-sched .rm { font-size: 11px; color: var(--muted); }
+
+  /* ---------- schedule ---------- */
+  .sched { max-width: 760px; }
+  .sched .row .room-tag { font-size: 11px; font-weight: 700; color: #fff; padding: 2px 7px; border-radius: 5px; }
+  .sched .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+  /* ---------- talk page ---------- */
+  .crumbs { font-size: 13px; color: var(--muted); margin-bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .crumbs a:hover { color: var(--text); text-decoration: underline; }
+  .talk-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 16px; }
+  .talk-head h1 { font-size: 22px; line-height: 1.35; letter-spacing: -0.02em; }
+  .talk-head .meta { font-size: 13px; color: var(--muted); margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .abstract { font-size: 13px; line-height: 1.65; color: #3f3f46; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; }
+  .talk-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .viewer { padding: 14px; }
+  .slide { aspect-ratio: 16 / 9; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6% 7%; display: flex; flex-direction: column; position: relative; transition: box-shadow .3s; }
+  .slide.flash { box-shadow: 0 0 0 4px #c7d2fe; }
+  .slide .no { position: absolute; right: 12px; bottom: 10px; font-size: 11px; color: var(--faint); }
+  .slide h4 { font-size: clamp(14px, 2.1vw, 22px); letter-spacing: -0.01em; margin-bottom: 4%; }
+  .slide ul { padding-left: 1.2em; display: flex; flex-direction: column; gap: 3%; font-size: clamp(11px, 1.35vw, 15px); line-height: 1.45; color: #3f3f46; }
+  .slide.title-slide { justify-content: center; align-items: flex-start; background: linear-gradient(135deg, #18181b, #312e81); color: #fff; border: 0; }
+  .slide.title-slide h4 { font-size: clamp(16px, 2.5vw, 26px); line-height: 1.3; }
+  .slide.title-slide p { font-size: clamp(11px, 1.3vw, 14px); color: #c7d2fe; }
+  .slide.title-slide .no { color: #a5b4fc; }
+  .chart { flex: 1; display: flex; align-items: flex-end; gap: 10%; padding: 0 8% 22px; border-bottom: 1px solid var(--line); position: relative; }
+  .chart div { flex: 1; background: #c7d2fe; border-radius: 4px 4px 0 0; position: relative; }
+  .chart div.hl { background: var(--accent); }
+  .chart div span { position: absolute; bottom: -20px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--muted); }
+  .chart div em { position: absolute; top: -18px; left: 0; right: 0; text-align: center; font-size: 11px; font-style: normal; font-weight: 700; color: var(--text); }
+  .chart-cap { font-size: 11px; color: var(--muted); margin-top: 8px; }
+  .slide.empty { align-items: center; justify-content: center; color: var(--muted); background: var(--surface-2); text-align: center; gap: 6px; font-size: 14px; }
+  .nav-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .thumbs { display: flex; gap: 6px; overflow-x: auto; flex: 1; padding: 2px; scrollbar-width: thin; }
+  .thumb { flex: none; width: 54px; height: 32px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); font-size: 11px; color: var(--muted); display: grid; place-items: center; position: relative; }
+  .thumb.on { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); font-weight: 700; }
+  .thumb.has-note::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: #f59e0b; }
+  .pager { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; flex: none; font-variant-numeric: tabular-nums; }
+  .pager button { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+
+  .panel { display: flex; flex-direction: column; }
+  .ptabs { display: flex; padding: 4px; margin: 12px 12px 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; }
+  .ptabs button { flex: 1; padding: 7px 6px; border-radius: 6px; font-size: 13px; color: var(--muted); }
+  .ptabs button.on { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .ptabs button.core.on { color: var(--accent); }
+  .pbody { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .plabel { font-size: 12px; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .note-area { width: 100%; min-height: 96px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 14px; line-height: 1.55; outline: none; background: #fffef7; }
+  .note-area:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .note-area.memo { background: var(--surface); min-height: 120px; }
+  .saved { font-size: 11px; color: var(--faint); text-align: right; }
+  .info { font-size: 12px; line-height: 1.55; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .info.block { color: var(--warn); background: var(--warn-soft); border-color: #fecaca; }
+
+  .sum-item { font-size: 14px; line-height: 1.6; padding-left: 14px; position: relative; }
+  .sum-item::before { content: ''; position: absolute; left: 2px; top: 10px; width: 5px; height: 5px; border-radius: 50%; background: var(--line-2); }
+  .cite { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); margin-left: 4px; vertical-align: 1px; white-space: nowrap; }
+  .cite:hover { background: #e0e7ff; }
+
+  .ctx { display: flex; flex-direction: column; gap: 6px; font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .ctx b { font-size: 11px; color: var(--muted); }
+  .ctx .kw { display: flex; gap: 4px; flex-wrap: wrap; }
+  .ctx label { display: flex; gap: 6px; align-items: center; color: var(--text); cursor: pointer; }
+  .sec { font-size: 12px; font-weight: 800; letter-spacing: .02em; display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .sec.fact { color: var(--fact); }
+  .sec.ai { color: var(--ai); }
+  .sec .hint { font-weight: 500; color: var(--faint); letter-spacing: 0; }
+  .ai-item { display: flex; gap: 10px; padding: 10px 12px; border-radius: 8px; font-size: 13.5px; line-height: 1.55; border: 1px solid; }
+  .ai-item.fact { background: var(--fact-soft); border-color: var(--fact-line); }
+  .ai-item.sug { background: var(--ai-soft); border-color: var(--ai-line); }
+  .ai-item.gap { background: var(--warn-soft); border-color: #fecaca; border-style: dashed; color: var(--warn); font-size: 13px; }
+  .ai-item input { margin-top: 4px; accent-color: var(--accent); flex: none; }
+  .ai-item .k { display: block; font-size: 11px; font-weight: 800; color: var(--ai); margin-bottom: 2px; }
+  .ai-item .fb { display: flex; gap: 4px; margin-top: 6px; }
+  .ai-item .fb button { font-size: 11px; padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line); background: rgba(255,255,255,.7); color: var(--muted); }
+  .ai-item .fb button.on { background: var(--text); color: #fff; border-color: var(--text); }
+  .save-bar { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 4px; flex-wrap: wrap; }
+  .save-bar span { font-size: 12px; color: var(--muted); }
+  .loading { display: flex; flex-direction: column; gap: 8px; }
+  .loading div { height: 14px; border-radius: 6px; background: linear-gradient(90deg, #f1f1f3, #e4e4e7, #f1f1f3); background-size: 200% 100%; animation: sh 1.2s infinite; }
+  @keyframes sh { to { background-position: -200% 0; } }
+
+  /* ---------- modal / toast ---------- */
+  .modal-bg { position: fixed; inset: 0; background: rgba(24,24,27,.4); z-index: 50; display: grid; place-items: center; padding: 16px; }
+  .modal { background: var(--surface); border-radius: 14px; width: 100%; max-width: 440px; padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  .modal h3 { font-size: 17px; }
+  .modal p { font-size: 13px; color: var(--muted); line-height: 1.55; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .field input, .field textarea { border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; font-size: 14px; outline: none; }
+  .field input:focus, .field textarea:focus { border-color: var(--accent); }
+  .modal .row-btns { display: flex; gap: 8px; justify-content: flex-end; }
+  .opt { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 10px; text-align: left; width: 100%; }
+  .opt:hover { border-color: var(--line-2); background: var(--surface-2); }
+  .opt b { display: block; font-size: 14px; }
+  .opt span { font-size: 12px; color: var(--muted); }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--text); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; z-index: 60; box-shadow: 0 8px 24px rgba(0,0,0,.2); max-width: calc(100% - 32px); }
+
+  @media (max-width: 900px) {
+    .home-grid, .talk-grid, .room-grid { grid-template-columns: minmax(0, 1fr); }
+    .circles { grid-template-columns: minmax(0, 1fr); }
+    .circle.big { max-width: 280px; }
+    .search { margin-left: 0; width: 100%; }
+  }
+  @media (max-width: 520px) {
+    main { padding-top: 16px; }
+    .logo small { display: none; }
+    .profile-btn .pname { display: none; }
+    .row { padding: 12px; gap: 10px; }
+    .fab { right: 16px; bottom: 16px; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="logo" href="#/"><span class="logo-mark">CL</span>Conference Lab <small>목업 · 가칭</small></a>
+    <div class="spacer"></div>
+    <button class="profile-btn" id="profileBtn"><span class="avatar">이</span><span class="pname">연구 프로필</span></button>
+  </div>
+  <nav class="tabbar" id="tabbar"></nav>
+</header>
+<main id="app"></main>
+<div id="layer"></div>
+
+<script>
+/* ===================== mock data (모두 가상) ===================== */
+const NOW = 647; // 10:47 — 목업 기준 시각
+const DAY_START = 570, DAY_END = 1020; // 09:30–17:00
+
+const CONF = {
+  id: 'acl2026', name: 'ACL 2026', full: 'ACL 2026 Seoul (가상)', dates: '10.15 (목) – 10.16 (금)',
+  venue: 'A컨벤션센터', address: '서울특별시 가상구 학회로 123 (가상 주소)',
+  floorInfo: '1층 그랜드볼룸 · 101–104호 / 2층 연회장',
+};
+
+const COMMON = [
+  { name: '개회', start: '09:30', end: '10:00', place: '그랜드볼룸' },
+  { name: '점심 식사', start: '12:00', end: '13:00', place: '2층 연회장' },
+  { name: '초청강연', start: '13:00', end: '14:00', place: '그랜드볼룸' },
+  { name: '시상식 · 폐회', start: '16:30', end: '17:00', place: '그랜드볼룸' },
+];
+
+const ROOMS = [
+  { id: '101', track: '효율적 추론', color: 'var(--r101)', sessions: [
+    { key: 'a', name: 'KV cache · 서빙', start: '10:00', talks: [
+      ['Prefix 공유 에이전트를 위한 KV cache 재사용 스케줄링', '공유 prefix 적중률과 TTFT'],
+      ['PagedAttention 이후: 단편화 없는 KV 메모리 관리', '블록 할당 정책 비교'],
+      ['Speculative Decoding의 수락률 분석', '초안 모델 크기와 수락률'],
+      ['긴 문맥에서 KV cache 압축과 정확도 손실', '토큰 축출 기준 비교'],
+      ['다중 LoRA 서빙의 배치 전략', '어댑터 교체 비용'] ] },
+    { key: 'p', name: '경량화 · 커널', start: '14:20', talks: [
+      ['4-bit 양자화 LLM의 한국어 성능 저하 분석', '양자화 방식별 비교'],
+      ['Attention 커널 융합으로 디코딩 지연 줄이기', 'GPU 메모리 대역폭 병목'],
+      ['온디바이스 소형 LM의 추론 최적화', '모바일 NPU 적용'],
+      ['MoE 라우팅 불균형과 GPU 활용률', '전문가 배치 전략'],
+      ['LLM 추론 비용 벤치마크 공개', '서빙 엔진별 측정'] ] } ] },
+  { id: '102', track: 'LLM 에이전트', color: 'var(--r102)', sessions: [
+    { key: 'a', name: '도구 사용 에이전트', start: '10:00', talks: [
+      ['에이전트 프롬프트 구조가 캐시 적중률에 미치는 영향', '시스템 프롬프트 배치 실험'],
+      ['도구 호출 오류 유형 분석', '실패 사례 분류'],
+      ['웹 에이전트의 장기 과제 평가', '다단계 과제 벤치마크'],
+      ['Skill 라이브러리 기반 에이전트 일반화', 'skill 재사용과 조합'],
+      ['멀티 에이전트 토론의 비용 대비 효과', '호출 수와 정확도'] ] },
+    { key: 'p', name: '계획 · 메모리', start: '14:20', talks: [
+      ['에이전트 장기 메모리 검색 전략', '메모리 요약과 검색'],
+      ['계획 수정 능력 평가셋', '실패 후 재계획'],
+      ['코드 에이전트의 테스트 기반 자기 수정', '반복 수정 횟수 분석'],
+      ['에이전트 실행 로그 요약', '긴 trajectory 압축'],
+      ['안전한 도구 권한 설계', '권한 범위와 오남용'] ] } ] },
+  { id: '103', track: '다국어 · 평가', color: 'var(--r103)', sessions: [
+    { key: 'a', name: '다국어', start: '10:00', talks: [
+      ['한국어 LLM 평가셋 구축', '문화 맥락 문항'],
+      ['다국어 지시 따르기 편향', '언어별 순응도 차이'],
+      ['LLM-as-judge 신뢰도 분석', '사람 평가와 일치도'],
+      ['저자원 언어 번역 데이터 증강', '역번역 품질'],
+      ['토크나이저가 다국어 성능에 미치는 영향', '어휘 크기 비교'] ] },
+    { key: 'p', name: '사실성 · 평가', start: '14:20', talks: [
+      ['환각 탐지 벤치마크', '문장 단위 라벨'],
+      ['인용 기반 답변 평가', '출처 일치 측정'],
+      ['긴 문서 요약 평가 지표', '사람 평가와의 상관'],
+      ['사실성 검증 파이프라인', '검색 기반 검증'],
+      ['평가 데이터 오염 탐지', '사전학습 중복 검사'] ] } ] },
+  { id: '104', track: '대화 · 음성', color: 'var(--r104)', sessions: [
+    { key: 'a', name: '대화 시스템', start: '10:00', talks: [
+      ['대화 상태 추적의 LLM 전환', '슬롯 기반 vs 생성 기반'],
+      ['공감 응답 생성', '감정 인식 결합'],
+      ['음성 대화 지연 줄이기', '스트리밍 응답 생성'],
+      ['페르소나 일관성 평가', '장기 대화 일관성'],
+      ['상담 대화 데이터 구축', '개인정보 처리'] ] },
+    { key: 'p', name: '음성 언어', start: '14:20', talks: [
+      ['실시간 음성 번역 파이프라인', '지연과 품질 균형'],
+      ['대화 요약의 사실 오류', '오류 유형 분석'],
+      ['음성 LLM의 턴 전환 예측', '끼어들기 처리'],
+      ['다화자 회의 요약', '화자 귀속 정확도'],
+      ['대화 시스템 사용자 평가 설계', '설문과 과제 기반 평가'] ] } ] },
+];
+
+const SPEAKERS = ['김하늘', '박서준', '이도윤', '최지우', '정민재', '강예린', '조현우', '윤서아', '임재원', '한지민'];
+
+// talk detail overrides
+const MAIN = '101-a1';
+const EXTRA = {
+  '101-a1': {
+    speaker: '홍길동',
+    abstract: 'LLM 에이전트는 호출마다 긴 시스템 프롬프트와 도구 설명을 반복해서 보낸다. 본 발표는 요청 간 공유 prefix를 트리로 관리하고, 같은 prefix를 가진 요청을 묶어 스케줄링하는 방법을 제안한다. vLLM 기반 구현에서 캐시 적중률과 TTFT를 측정했다. (가상 초록)',
+    slides: [
+      { kind: 'title', t: 'Prefix 공유 에이전트를 위한 KV cache 재사용 스케줄링', sub: '홍길동 (가상) · ACL 2026' },
+      { t: '배경', b: ['에이전트는 매 호출마다 긴 시스템 프롬프트·도구 설명을 반복 전송', '반복되는 prefix의 prefill 비용이 TTFT의 대부분을 차지'] },
+      { t: '문제', b: ['요청마다 prefix 순서가 달라 캐시 적중에 실패', 'LRU 축출로 자주 쓰는 prefix가 메모리에서 밀려남'] },
+      { t: '제안: Prefix 트리 스케줄링', b: ['요청 prefix를 트리로 관리', '공유 prefix가 같은 요청을 묶어 배치', '재사용 가능성 기반 축출 정책'] },
+      { t: '실험 설정', b: ['vLLM 기반 구현, 단일 A100 80GB', '에이전트 트레이스 3종 (가상)', '지표: TTFT, 처리량, 캐시 적중률'] },
+      { kind: 'chart', t: '결과 1 · 공유 prefix 길이별 TTFT', cap: 'TTFT (ms) · 가상 데이터', bars: [['0', 820], ['1K', 610], ['4K', 370, 1], ['8K', 270]] },
+      { t: '결과 2 · 적중률과 처리량', b: ['캐시 적중률 38% → 71% (가상)', '처리량 1.6배 향상 (가상)', '짧은 prefix에서는 효과가 작음'] },
+      { t: '한계와 향후 과제', b: ['멀티 GPU 환경은 실험하지 않음', '프롬프트 구조를 바꿀 수 없는 환경에서는 효과가 제한적', '메모리 사용량 분석은 향후 과제'] },
+    ],
+    summary: [
+      ['반복되는 에이전트 프롬프트 prefix의 prefill 비용이 TTFT의 대부분을 차지한다고 지적한다.', [2]],
+      ['요청 prefix를 트리로 관리하고, 공유 prefix가 같은 요청을 묶어 배치하는 스케줄링과 재사용 가능성 기반 축출을 제안한다.', [4]],
+      ['단일 A100에서 캐시 적중률이 38%에서 71%로, 처리량이 1.6배로 올랐다고 보고한다 (가상 수치).', [7]],
+      ['멀티 GPU 환경은 실험하지 않았고, 메모리 사용량 분석은 향후 과제로 남겼다.', [8]],
+    ],
+    analysis: {
+      facts: [
+        ['공유 prefix가 길수록 TTFT가 크게 줄어든다 (0 → 8K에서 820ms → 270ms, 가상).', [6]],
+        ['요청마다 prefix 순서가 다르면 캐시 적중에 실패한다.', [3]],
+        ['측정 환경은 vLLM 기반, 단일 A100 80GB다.', [5]],
+      ],
+      ideas: [['적용 아이디어', 'skill schema에서 모든 skill이 공유하는 지시문·도구 설명을 앞쪽에 고정된 순서로 두고, skill별 내용은 뒤에 붙이면 prefix 적중률을 높일 수 있다.', [3, 4]]],
+      conds: [['적용 전 확인할 조건·한계', '발표는 단일 GPU·vLLM 기준이다. 멀티 GPU나 다른 서빙 엔진에서는 수치를 그대로 옮길 수 없다.', [5, 8]],
+              ['적용 전 확인할 조건·한계', 'skill마다 공통 부분이 짧으면 효과가 작을 수 있다 (짧은 prefix에서 효과가 작다는 결과).', [7]]],
+      next: [['작은 후속 실험', 'skill 2–3개로 schema 필드 순서만 바꾼 두 버전을 만들어, 같은 엔진에서 TTFT와 적중률을 비교한다.', []]],
+      gaps: ['메모리 사용량 수치는 자료에 없음 → 메모리 측면 판단은 근거 부족'],
+    },
+  },
+  '101-a2': { aiAllowed: false },
+  '104-p3': { noMaterial: true },
+};
+
+const RECS = [
+  ['101-a1', '연구 주제 ‘kv cache reuse’와 발표 주제가 직접 겹침'],
+  ['102-a1', '현재 고민 ‘skill schema’ — 프롬프트 구조와 캐시 적중률 관계를 다룸'],
+  ['102-a4', '‘skillagent’와 같은 skill 단위 에이전트 구조를 다룸'],
+  ['101-p2', '관심 키워드 ‘gpu programming’, ‘inference optimization’과 일치'],
+  ['101-a4', '관심 키워드 ‘kv cache’ — KV 압축 실험 설정 포함'],
+];
+
+/* ===================== derived ===================== */
+const toMin = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+const fmt = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const TALKS = {};
+let si = 0;
+ROOMS.forEach(r => r.sessions.forEach(s => {
+  s.startMin = toMin(s.start); s.endMin = s.startMin + s.talks.length * 20;
+  s.ids = s.talks.map(([title, desc], i) => {
+    const id = `${r.id}-${s.key}${i + 1}`;
+    TALKS[id] = Object.assign({ id, title, desc, room: r.id, session: s.name, start: s.startMin + i * 20, end: s.startMin + i * 20 + 20,
+      speaker: SPEAKERS[si++ % SPEAKERS.length], aiAllowed: true }, EXTRA[id] || {});
+    return id;
+  });
+}));
+const room = id => ROOMS.find(r => r.id === id);
+Object.values(TALKS).forEach(t => {
+  if (!t.abstract) t.abstract = `${t.title}에 관한 발표. ${t.desc}를 중심으로 방법과 실험 결과를 소개한다. (가상 초록)`;
+  if (!t.slides && !t.noMaterial) t.slides = [
+    { kind: 'title', t: t.title, sub: `${t.speaker} (가상) · ACL 2026` },
+    { t: '문제 정의', b: [`${t.desc}: 기존 접근의 한계 (가상)`, '연구 질문과 범위'] },
+    { t: '제안 방법', b: ['방법 개요 (가상)', '기존 방법과의 차이'] },
+    { t: '실험 설정', b: ['데이터셋과 기준 모델 (가상)', '평가 지표'] },
+    { kind: 'chart', t: '주요 결과', cap: '가상 데이터', bars: [['기준', 60], ['변형 1', 68], ['제안', 77, 1]] },
+    { t: '결론', b: ['요약과 한계', '향후 과제'] },
+  ];
+});
+
+/* ===================== state (localStorage는 편의용) ===================== */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('cl.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('cl.' + k, JSON.stringify(v)); } catch {} },
+};
+let stars = new Set(store.get('stars', ['101-a1', '102-a1', '101-p2']).filter(id => TALKS[id]));
+let matOnly = new Set(store.get('matOnly', []).filter(id => TALKS[id]));
+let profile = store.get('profile', {
+  topic: 'kv cache reuse / inference optimization',
+  problem: 'skillagent에서 kv cache reuse에 최적화된 skill schema',
+  keywords: 'kv cache, ai system, inference optimization, gpu programming, llm',
+});
+const saveStars = () => { store.set('stars', [...stars]); store.set('matOnly', [...matOnly]); };
+const ui = { talkSlide: {}, panelTab: {}, includeNotes: false, analysisShown: {}, fb: {} };
+
+const conflictsOf = id => {
+  const t = TALKS[id];
+  return [...stars].filter(o => o !== id && TALKS[o].room !== t.room && TALKS[o].start < t.end && t.start < TALKS[o].end).map(o => TALKS[o]);
+};
+const isLive = t => t.start <= NOW && NOW < t.end;
+
+/* ===================== helpers ===================== */
+const $ = s => document.querySelector(s);
+const app = $('#app');
+function toast(msg) {
+  const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
+  document.body.appendChild(el); setTimeout(() => el.remove(), 2200);
+}
+function modal(html, onMount) {
+  const layer = $('#layer');
+  layer.innerHTML = `<div class="modal-bg"><div class="modal">${html}</div></div>`;
+  const bg = layer.firstElementChild;
+  bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) layer.innerHTML = ''; });
+  onMount && onMount(bg);
+}
+const RECS_MAP = Object.fromEntries(RECS);
+const PPM = 2.4; // 1분당 px — 20분 발표 = 48px
+function timetableV() {
+  const y = m => (m - DAY_START) * PPM;
+  const focus = ui.ttFocus || 'all';
+  const marks = []; for (let m = DAY_START; m <= DAY_END; m += 30) marks.push(m);
+  const all = Object.values(TALKS);
+  const live = all.filter(isLive);
+  const mine = all.filter(t => stars.has(t.id));
+  const nConf = mine.filter(t => conflictsOf(t.id).length).length;
+  const head = ROOMS.map(r => { const ids = r.sessions.flatMap(s => s.ids);
+    const ns = ids.filter(i => stars.has(i)).length, nr = ids.filter(i => RECS_MAP[i]).length;
+    return `<a class="vt-col-h" href="#/c/${CONF.id}/room/${r.id}" style="--c:${r.color}" title="${r.id}호 세부 시간표"><b>${r.id}호</b><span>${r.track}</span><em>${ns ? `<i class="s">★${ns}</i> ` : ''}${nr ? `<i class="r">◎${nr}</i>` : ''}</em></a>`; }).join('');
+  const cols = ROOMS.map(r => `<div class="vt-col" style="--c:${r.color}">${r.sessions.map(s => `
+      <div class="vt-sess" style="top:${y(s.startMin)}px;height:${(s.endMin - s.startMin) * PPM}px">
+        <div class="vt-sess-bar"><span>${s.name}</span></div>
+        <div class="vt-slots">${s.ids.map(id => { const t = TALKS[id];
+          const st = stars.has(id), rc = !!RECS_MAP[id], cf = st && conflictsOf(id).length;
+          const dim = (focus === 'mine' && !st) || (focus === 'rec' && !rc);
+          return `<a class="vt-talk ${st ? 'starred' : ''} ${rc ? 'is-rec' : ''} ${isLive(t) ? 'live' : ''} ${cf ? 'conflict' : ''} ${dim ? 'dim' : ''}" href="#/c/${CONF.id}/talk/${id}" title="${fmt(t.start)} ${t.title}${rc ? ' — 추천: ' + RECS_MAP[id] : ''}">
+            <span class="vt-tm">${fmt(t.start)}${st ? ' <i class="mk-star">★</i>' : ''}${rc ? ' <i class="mk-rec">◎</i>' : ''}</span>
+            <span class="vt-ttl">${t.title}</span></a>`; }).join('')}</div>
+      </div>`).join('')}</div>`).join('');
+  const commons = COMMON.map(c => `<div class="vt-common" style="top:${y(toMin(c.start))}px;height:${(toMin(c.end) - toMin(c.start)) * PPM - 4}px"><b>${c.name}</b><span>${c.start}–${c.end} · ${c.place}</span></div>`).join('');
+  const grid = marks.map(m => `<div class="vt-line ${m % 60 ? 'half' : ''}" style="top:${y(m)}px"></div>${m % 60 ? '' : `<span class="vt-hr" style="top:${y(m)}px">${fmt(m)}</span>`}`).join('');
+  return `
+      <section class="card">
+        <div class="card-h"><h2>전체 타임테이블</h2><span class="sub">세로 = 시간 · 열 = 발표장 · 발표를 누르면 상세</span>
+          <div class="day-tabs"><span class="on">10.15 (목)</span><span>10.16 (금)</span></div></div>
+        <div class="card-b">
+          <div class="vt-stats">
+            <div class="vt-stat now"><b>${live.length}개</b><span>지금 ${fmt(NOW)} 진행 중</span></div>
+            <div class="vt-stat mine"><b>★ ${mine.length}</b><span>내 일정${nConf ? ` · 충돌 ${nConf}` : ''}</span></div>
+            <div class="vt-stat rec"><b>◎ ${RECS.length}</b><span>내 연구 관련</span></div>
+          </div>
+          <div class="vt-tools">강조 ${[['all', '전체'], ['mine', '★ 내 일정'], ['rec', '◎ 내 연구 관련']].map(([k, l]) => `<button class="chip ${focus === k ? 'on' : ''}" data-focus="${k}">${l}</button>`).join('')}</div>
+          <div class="vt-scroll"><div class="vt">
+            <div class="vt-head"><div></div>${head}</div>
+            <div class="vt-body" style="height:${y(DAY_END)}px">
+              ${grid}
+              <div class="vt-cols">${cols}</div>
+              <div class="vt-commons">${commons}</div>
+              <div class="vt-now" style="top:${y(NOW)}px"><span>지금 ${fmt(NOW)}</span></div>
+            </div>
+          </div></div>
+          <div class="vt-legend">
+            ${ROOMS.map(r => `<span class="lg"><i class="sw" style="background:${r.color}"></i>${r.track}</span>`).join('')}
+            <span class="lg"><i class="sw" style="background:repeating-linear-gradient(135deg,#d4d4d8 0 3px,#f4f4f6 3px 6px)"></i>공통 일정</span>
+            <span class="lg"><i class="mk-star">★</i>내 일정</span>
+            <span class="lg"><i class="mk-rec">◎</i>내 연구 관련</span>
+            <span class="lg"><i class="sw" style="border:2px solid #ef4444"></i>지금 진행 중</span>
+            <span class="lg"><i class="sw" style="background:#fff7ed;border:1px solid #fed7aa"></i>시간 겹침</span>
+          </div>
+        </div>
+      </section>`;
+}
+const starBtn = id => `<button class="star ${stars.has(id) ? 'on' : ''}" data-star="${id}" title="내 일정에 저장">${stars.has(id) ? '★' : '☆'}</button>`;
+
+function tabbar(active) {
+  const tb = $('#tabbar');
+  if (!active) { tb.innerHTML = ''; return; }
+  const t = [['conf', CONF.name, '#/'], ['home', '홈', `#/c/${CONF.id}`], ['sched', '내 일정', `#/c/${CONF.id}/schedule`], ['talks', '발표', `#/c/${CONF.id}/talks`]];
+  tb.innerHTML = t.map(([k, l, h]) => `<a class="tab ${k === 'conf' ? 'conf' : ''} ${k === active ? 'on' : ''}" href="${h}" ${k === 'conf' ? 'title="학회 목록으로"' : ''}>${l}</a>`).join('');
+}
+
+/* ===================== screens ===================== */
+function Landing() {
+  tabbar(null);
+  app.innerHTML = `
+    <div class="landing-h"><div><h1>내 학회</h1><p>참가 중이거나 운영 중인 학회 공간. 학회 링크·QR로 들어오면 여기에 추가된다.</p></div></div>
+    <div class="conf-grid">
+      <a class="card conf-card" href="#/c/${CONF.id}">
+        <div class="badge" style="background:var(--r101)">ACL</div>
+        <h3>${CONF.full}</h3>
+        <div class="meta">${CONF.dates}<br>${CONF.venue} · 발표장 4개</div>
+        <div class="foot"><span class="pill now">진행 중</span><span class="pill">참가자</span><span class="pill">★ ${stars.size}</span></div>
+      </a>
+      <a class="card conf-card disabled" data-nodata>
+        <div class="badge" style="background:var(--r102)">EM</div>
+        <h3>EMNLP 2026 (가상)</h3>
+        <div class="meta">11.12 – 11.14<br>B컨벤션센터 · 발표장 6개</div>
+        <div class="foot"><span class="pill">예정</span><span class="pill">참가자</span></div>
+      </a>
+      <a class="card conf-card disabled" data-nodata>
+        <div class="badge" style="background:var(--r103)">HC</div>
+        <h3>HCLT 2026 (가상)</h3>
+        <div class="meta">10.02 – 10.03<br>C호텔 · 발표장 3개</div>
+        <div class="foot"><span class="pill">지난 학회</span><span class="pill">노트 12</span></div>
+      </a>
+    </div>
+    <button class="fab" id="fab" title="학회 추가">+</button>`;
+  app.querySelectorAll('[data-nodata]').forEach(a => a.addEventListener('click', () => toast('목업에서는 ACL 2026만 데이터가 있어요')));
+  $('#fab').addEventListener('click', () => modal(`
+    <h3>학회 추가</h3>
+    <button class="opt" data-a="join"><span class="loc-ico">🔗</span><div><b>학회 링크·코드로 참가</b><span>주최자가 배포한 링크, QR, 참가 코드</span></div></button>
+    <button class="opt" data-a="create"><span class="loc-ico">🏛</span><div><b>새 학회 공간 만들기</b><span>주최자 · 발표장, 세션, 호스트 구성</span></div></button>
+    <div class="field"><label>참가 코드</label><input placeholder="예: ACL26-SEOUL"></div>
+    <div class="row-btns"><button class="btn" data-close>닫기</button><button class="btn primary" data-close>참가</button></div>`,
+    bg => bg.querySelectorAll('.opt').forEach(o => o.addEventListener('click', () => toast(o.dataset.a === 'create' ? '운영 화면은 다음 목업 범위' : '코드를 입력하세요')))));
+}
+
+function Home() {
+  tabbar('home');
+  const recs = RECS.map(([id, why]) => { const t = TALKS[id]; return `
+    <div class="rec">
+      <a class="rec-title" href="#/c/${CONF.id}/talk/${id}">${t.title}</a>
+      <div class="rec-meta">${fmt(t.start)} · ${t.room}호 · ${t.speaker} (가상)</div>
+      <div class="rec-why">추천 이유: ${why}</div>
+      <div class="rec-actions"><button class="btn sm" data-star="${id}">${stars.has(id) ? '★ 내 일정에 있음' : '+ 내 일정'}</button><a class="btn sm" href="#/c/${CONF.id}/talk/${id}">발표 보기</a></div>
+    </div>`; }).join('');
+
+  app.innerHTML = `
+    <div class="demo-note">목업 기준 시각 10.15 (목) ${fmt(NOW)} · 모든 학회·발표·수치는 가상 예시</div>
+    <div class="conf-title"><h1>${CONF.full}</h1><p>${CONF.dates} · ${CONF.venue} ${CONF.floorInfo}</p></div>
+    <div class="home-grid">
+${timetableV()}
+      <div class="stack">
+        <section class="card">
+          <div class="card-h"><h2>학회장 위치</h2></div>
+          <div class="card-b"><div class="loc-row"><span class="loc-ico">📍</span><div><b>${CONF.venue}</b><span>${CONF.address}<br>지하철 가상역 3번 출구 도보 5분</span></div></div>
+            <div style="margin-top:10px;display:flex;gap:6px"><button class="btn sm" data-toast="지도 연결은 목업 범위 밖">지도 열기</button><button class="btn sm" data-toast="주소를 복사했어요 (목업)">주소 복사</button></div></div>
+        </section>
+        <section class="card">
+          <div class="card-h"><h2>내 연구와 관련된 발표</h2><span class="sub">연구 프로필 기준</span></div>
+          <div class="card-b">${recs}</div>
+        </section>
+        <section class="card floor">
+          <div class="card-h"><h2>위치 안내</h2><span class="sub">1층 평면 · 누르면 호실 시간표</span></div>
+          <div class="card-b">${floorSvg()}
+            <div class="floor-legend">점심 식사: 2층 연회장 (엘리베이터·계단 이용) · 등록 데스크: 1층 로비</div></div>
+        </section>
+      </div>
+    </div>`;
+}
+
+function floorSvg(hl) {
+  const rm = (id, x, y) => `<g class="room" data-room="${id}"><rect x="${x}" y="${y}" width="74" height="54" rx="6" fill="${hl === id ? 'color-mix(in srgb,' + room(id).color + ' 30%, white)' : 'color-mix(in srgb,' + room(id).color + ' 12%, white)'}" stroke="${room(id).color}" stroke-width="${hl === id ? 2.5 : 1.2}"/><text x="${x + 37}" y="${y + 26}" text-anchor="middle" font-size="14" font-weight="700" fill="#18181b">${id}호</text><text x="${x + 37}" y="${y + 42}" text-anchor="middle" font-size="9" fill="#71717a">${room(id).track}</text></g>`;
+  return `<svg viewBox="0 0 360 190" role="img" aria-label="1층 평면도">
+    <rect x="1" y="1" width="358" height="188" rx="10" fill="#fafafa" stroke="#d4d4d8"/>
+    <rect x="14" y="14" width="140" height="122" rx="8" fill="#f1f1f3" stroke="#a1a1aa"/>
+    <text x="84" y="70" text-anchor="middle" font-size="14" font-weight="700" fill="#3f3f46">그랜드볼룸</text>
+    <text x="84" y="88" text-anchor="middle" font-size="9" fill="#71717a">개회 · 초청강연 · 시상식</text>
+    ${rm('101', 186, 14)}${rm('102', 270, 14)}${rm('103', 186, 82)}${rm('104', 270, 82)}
+    <rect x="14" y="148" width="140" height="28" rx="6" fill="#fff" stroke="#d4d4d8"/><text x="84" y="166" text-anchor="middle" font-size="10" fill="#71717a">로비 · 등록 데스크</text>
+    <rect x="186" y="148" width="158" height="28" rx="6" fill="#fff" stroke="#d4d4d8"/><text x="265" y="166" text-anchor="middle" font-size="10" fill="#71717a">엘리베이터 · 계단 → 2층 연회장</text>
+  </svg>`;
+}
+
+function Talks() {
+  tabbar('talks');
+  const mine = [...stars].map(i => TALKS[i]).sort((a, b) => a.start - b.start);
+  const next = mine.find(t => t.end > NOW);
+  app.innerHTML = `
+    <div class="demo-note">발표 · 내 일정 또는 발표장을 고른다</div>
+    <div class="circles">
+      <a class="circle big" href="#/c/${CONF.id}/schedule">
+        <div class="lbl">내 일정</div><div class="n">${mine.length}</div>
+        <div class="nxt">${next ? `다음: ${fmt(next.start)} · ${next.room}호<br>${next.title}` : '저장한 발표가 없음'}</div>
+      </a>
+      <div class="room-circles">${ROOMS.map(r => {
+        const cur = Object.values(TALKS).find(t => t.room === r.id && isLive(t));
+        return `<a class="circle" href="#/c/${CONF.id}/room/${r.id}" style="border-color:color-mix(in srgb, ${r.color} 40%, white);background:color-mix(in srgb, ${r.color} 6%, white)">
+          <div class="rn" style="color:${r.color}">${r.id}호</div><div class="tr">${r.track}</div>
+          <div class="cur">${cur ? `지금 · ${cur.title.length > 18 ? cur.title.slice(0, 18) + '…' : cur.title}` : ''}</div></a>`;
+      }).join('')}</div>
+    </div>`;
+}
+
+function Room(rid) {
+  tabbar('talks');
+  const r = room(rid);
+  const items = [];
+  COMMON.forEach(c => items.push({ at: toMin(c.start), html: `<div class="row common"><div class="t">${c.start}</div><div class="main"><b>${c.name}</b> · 공통 · ${c.place}</div></div>` }));
+  r.sessions.forEach(s => {
+    items.push({ at: s.startMin - .5, html: `<div class="row session"><span style="width:8px;height:8px;border-radius:50%;background:${r.color}"></span>${fmt(s.startMin)}–${fmt(s.endMin)} · ${s.name} 세션 <span class="pill">호스트 지정됨</span>${NOW >= s.startMin && NOW < s.endMin ? '<span class="pill now">진행 중</span>' : ''}</div>` });
+    s.ids.forEach(id => { const t = TALKS[id]; const cf = stars.has(id) ? conflictsOf(id) : [];
+      items.push({ at: t.start, html: `
+        <div class="row talk ${isLive(t) ? 'live' : ''}" data-go="${id}" data-q="${(t.title + ' ' + t.desc).toLowerCase()}">
+          <div class="t">${fmt(t.start)}</div>
+          <div class="main"><div class="ttl">${t.title}</div><div class="desc">${t.desc} · ${t.speaker} (가상)</div>
+            <div class="tags">${isLive(t) ? '<span class="pill now">지금</span>' : ''}${cf.map(c => `<span class="pill conflict">${c.room}호 저장 발표와 겹침</span>`).join('')}${matOnly.has(id) ? '<span class="pill mat">자료만 저장</span>' : ''}${t.aiAllowed === false ? '<span class="pill">AI 처리 비허용</span>' : ''}${t.noMaterial ? '<span class="pill">자료 미공개</span>' : ''}</div></div>
+          ${starBtn(id)}
+        </div>` }); });
+  });
+  items.sort((a, b) => a.at - b.at);
+  const mine = [...stars].map(i => TALKS[i]).sort((a, b) => a.start - b.start);
+  app.innerHTML = `
+    <div class="crumbs"><a href="#/c/${CONF.id}/talks">발표</a> › <span>${rid}호</span></div>
+    <div class="room-tabs">${ROOMS.map(x => `<a class="room-tab ${x.id === rid ? 'on' : ''}" href="#/c/${CONF.id}/room/${x.id}">${x.id}호</a>`).join('')}
+      <label class="search">🔍<input id="q" placeholder="발표·키워드 검색"></label></div>
+    <div class="room-grid">
+      <section class="card">
+        <div class="room-head"><h1>1층 ${rid}호</h1><span>10.15 (목) · ${r.track} 트랙</span><button class="btn sm" id="locBtn" style="margin-left:auto">위치 보기</button></div>
+        <div id="rows">${items.map(i => i.html).join('')}</div>
+      </section>
+      <aside class="card mini-sched">
+        <div class="card-h"><h2>★ 내 일정</h2><span class="sub">10.15</span></div>
+        <div class="card-b">${mine.length ? mine.map(t => { const cf = conflictsOf(t.id); return `
+          <a class="it" href="#/c/${CONF.id}/talk/${t.id}"><span class="tm">${fmt(t.start)}</span><div><div>${t.title}</div><div class="rm">${t.room}호${cf.length ? ' · <span style="color:#c2410c">시간 충돌</span>' : ''}${matOnly.has(t.id) ? ' · 자료만 저장' : ''}</div></div></a>`; }).join('') : '<div class="info">☆을 눌러 발표를 저장</div>'}
+          <a class="btn sm" style="margin-top:10px;width:100%" href="#/c/${CONF.id}/schedule">내 일정 전체 보기</a></div>
+      </aside>
+    </div>`;
+  $('#q').addEventListener('input', e => { const q = e.target.value.trim().toLowerCase();
+    app.querySelectorAll('.row.talk').forEach(rw => rw.classList.toggle('hidden', q && !rw.dataset.q.includes(q))); });
+  $('#locBtn').addEventListener('click', () => modal(`<h3>${rid}호 위치</h3><div class="floor">${floorSvg(rid)}</div><p>1층 · 로비에서 오른쪽 복도</p><div class="row-btns"><button class="btn" data-close>닫기</button></div>`));
+}
+
+function Schedule() {
+  tabbar('sched');
+  const mine = [...stars].map(i => TALKS[i]);
+  const items = [...COMMON.map(c => ({ common: true, ...c, s: toMin(c.start) })), ...mine.map(t => ({ t, s: t.start }))].sort((a, b) => a.s - b.s);
+  app.innerHTML = `
+    <div class="conf-title"><h1>내 일정</h1><p>10.15 (목) · 저장한 발표 ${mine.length}개 · 겹치는 발표는 하나를 ‘자료만 저장’해 나중에 자료와 노트로 따라잡는다</p></div>
+    <section class="card sched">${items.map(i => i.common ? `
+      <div class="row common"><div class="t">${i.start}</div><div class="main"><b>${i.name}</b> · 공통 · ${i.place}</div></div>` : (() => { const t = i.t; const cf = conflictsOf(t.id); const r = room(t.room); return `
+      <div class="row talk ${isLive(t) ? 'live' : ''}" data-go="${t.id}">
+        <div class="t">${fmt(t.start)}</div>
+        <div class="main"><div class="ttl">${t.title}</div><div class="desc">${t.session} 세션 · ${t.speaker} (가상)</div>
+          <div class="tags"><span class="room-tag" style="background:${r.color}">${t.room}호</span>${isLive(t) ? '<span class="pill now">지금</span>' : ''}${cf.map(c => `<span class="pill conflict">${c.room}호 ‘${c.title.slice(0, 12)}…’와 겹침</span>`).join('')}${matOnly.has(t.id) ? '<span class="pill mat">자료만 저장</span>' : ''}</div></div>
+        <div class="acts"><button class="btn sm" data-mat="${t.id}">${matOnly.has(t.id) ? '참석으로 변경' : '자료만 저장'}</button>${starBtn(t.id)}</div>
+      </div>`; })()).join('')}
+    </section>
+    ${mine.length ? '' : '<div class="info" style="margin-top:12px">아직 저장한 발표가 없음. 홈의 추천이나 호실 시간표에서 ☆을 눌러 저장.</div>'}`;
+}
+
+function renderSlide(t, n) {
+  if (t.noMaterial) return `<div class="slide empty"><b>발표자료 미공개</b><span style="font-size:12px">발표자가 자료를 공개하지 않음 · 발표 전체 메모만 사용 가능</span></div>`;
+  const s = t.slides[n - 1];
+  if (s.kind === 'title') return `<div class="slide title-slide" id="slide"><h4>${s.t}</h4><p>${s.sub}</p><span class="no">${n}</span></div>`;
+  if (s.kind === 'chart') { const max = Math.max(...s.bars.map(b => b[1]));
+    return `<div class="slide" id="slide"><h4>${s.t}</h4><div class="chart">${s.bars.map(([l, v, h]) => `<div class="${h ? 'hl' : ''}" style="height:${v / max * 85}%"><em>${v}</em><span>${l}</span></div>`).join('')}</div><div class="chart-cap">${s.cap}</div><span class="no">${n}</span></div>`; }
+  return `<div class="slide" id="slide"><h4>${s.t}</h4><ul>${s.b.map(x => `<li>${x}</li>`).join('')}</ul><span class="no">${n}</span></div>`;
+}
+
+function Talk(id) {
+  tabbar('talks');
+  const t = TALKS[id];
+  if (!t) { app.innerHTML = '<div class="info">발표를 찾을 수 없음</div>'; return; }
+  const total = t.slides ? t.slides.length : 0;
+  const cur = ui.talkSlide[id] || (id === MAIN ? 6 : 1);
+  ui.talkSlide[id] = cur;
+  const tab = ui.panelTab[id] || (id === MAIN ? 'link' : 'note');
+  const notes = store.get('notes.' + id, id === MAIN ? { 6: '4K부터 TTFT가 크게 줄어듦 → skill 공통 지시문 길이가 4K 이상인지 확인해 볼 것' } : {});
+  const memo = store.get('memo.' + id, id === MAIN ? '질문: 멀티 GPU에서도 prefix 트리를 공유하는지? 발표 후 확인' : '');
+  const cf = stars.has(id) ? conflictsOf(id) : [];
+
+  app.innerHTML = `
+    <div class="crumbs"><a href="#/c/${CONF.id}/talks">발표</a> › <a href="#/c/${CONF.id}/room/${t.room}">${t.room}호</a> › <span>${t.session} 세션</span></div>
+    <div class="talk-head">
+      <div style="flex:1"><h1>${t.title}</h1>
+        <div class="meta">발표자 ${t.speaker} (가상) · ${fmt(t.start)}–${fmt(t.end)} · 1층 ${t.room}호
+          ${isLive(t) ? '<span class="pill now">지금</span>' : ''}${cf.map(c => `<span class="pill conflict">${c.room}호 저장 발표와 겹침</span>`).join('')}
+          <button class="btn sm" id="absBtn">초록 보기</button></div></div>
+      ${starBtn(id)}
+    </div>
+    <div class="abstract" id="abs" hidden>${t.abstract}</div>
+    <div class="talk-grid">
+      <section class="card viewer">
+        ${renderSlide(t, cur)}
+        ${total ? `<div class="nav-row">
+          <div class="thumbs">${t.slides.map((_, i) => `<button class="thumb ${i + 1 === cur ? 'on' : ''} ${notes[i + 1] ? 'has-note' : ''}" data-slide="${i + 1}">${i + 1}</button>`).join('')}</div>
+          <div class="pager"><button data-step="-1">◀</button>${cur} / ${total}<button data-step="1">▶</button></div></div>` : ''}
+      </section>
+      <section class="card panel">
+        <div class="ptabs">
+          <button data-ptab="note" class="${tab === 'note' ? 'on' : ''}">노트</button>
+          <button data-ptab="sum" class="${tab === 'sum' ? 'on' : ''}">요약</button>
+          <button data-ptab="link" class="core ${tab === 'link' ? 'on' : ''}">내 연구 연결</button>
+        </div>
+        <div class="pbody" id="pbody"></div>
+      </section>
+    </div>`;
+
+  const pbody = $('#pbody');
+  const go = n => { ui.talkSlide[id] = Math.min(Math.max(1, n), total); Talk(id); const s = $('#slide'); if (s) { s.classList.add('flash'); setTimeout(() => s.classList.remove('flash'), 600); } };
+  $('#absBtn').addEventListener('click', () => { const a = $('#abs'); a.hidden = !a.hidden; });
+  app.querySelectorAll('[data-slide]').forEach(b => b.addEventListener('click', () => go(+b.dataset.slide)));
+  app.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => go(cur + +b.dataset.step)));
+  app.querySelectorAll('[data-ptab]').forEach(b => b.addEventListener('click', () => { ui.panelTab[id] = b.dataset.ptab; Talk(id); }));
+  const citeHtml = arr => arr.map(n => `<button class="cite" data-cite="${n}">슬라이드 ${n} ↗</button>`).join('');
+
+  if (tab === 'note') {
+    pbody.innerHTML = `
+      ${total ? `<div class="plabel">슬라이드 ${cur} 노트</div><textarea class="note-area" id="sn" placeholder="이 슬라이드에 대한 메모">${notes[cur] || ''}</textarea>` : ''}
+      <div class="plabel">발표 전체 메모</div><textarea class="note-area memo" id="memo" placeholder="질문, 떠오른 아이디어">${memo}</textarea>
+      <div class="saved" id="saved">자동 저장 · 나만 보기</div>`;
+    const flash = () => { $('#saved').textContent = '저장됨 · 나만 보기'; };
+    const sn = $('#sn');
+    if (sn) sn.addEventListener('input', () => { notes[cur] = sn.value; if (!sn.value) delete notes[cur]; store.set('notes.' + id, notes); flash();
+      app.querySelector(`.thumb[data-slide="${cur}"]`).classList.toggle('has-note', !!sn.value); });
+    $('#memo').addEventListener('input', e => { store.set('memo.' + id, e.target.value); flash(); });
+  }
+
+  if (tab === 'sum') {
+    if (t.noMaterial) pbody.innerHTML = `<div class="info">발표자료가 공개되지 않아 초록만 있음. 자료 기반 요약을 만들 수 없음.</div>`;
+    else if (t.aiAllowed === false) pbody.innerHTML = `<div class="info block">이 발표자료는 발표자가 <b>AI 처리를 허용하지 않음</b>. 열람만 가능하며 요약·분석에 쓰지 않고 외부 LLM으로 보내지 않음.</div>`;
+    else {
+      const sum = t.summary || [[`${t.desc}의 기존 접근 한계를 다룬다.`, [2]], ['제안 방법과 실험 설정을 소개한다.', [3, 4]], ['제안 방법이 기준보다 높은 결과를 보였다고 보고한다 (가상 수치).', [5]]];
+      pbody.innerHTML = `<div class="info">업로드된 발표자료와 초록만 근거로 요약함. 실제 발언·질의응답은 포함하지 않음.</div>
+        ${sum.map(([s, c]) => `<div class="sum-item">${s}${citeHtml(c)}</div>`).join('')}`;
+    }
+  }
+
+  if (tab === 'link') {
+    const kws = profile.keywords.split(',').map(s => s.trim()).filter(Boolean);
+    const ctx = `<div class="ctx"><b>분석에 쓰는 맥락</b>
+      <div>연구 주제 · ${profile.topic}</div><div>현재 고민 · ${profile.problem}</div>
+      <div class="kw">${kws.map(k => `<span class="pill">${k}</span>`).join('')}</div>
+      <label><input type="checkbox" id="incNotes" ${ui.includeNotes ? 'checked' : ''}> 내 슬라이드 노트도 포함 (${Object.keys(notes).length}개)</label></div>`;
+    if (t.noMaterial || t.aiAllowed === false) {
+      pbody.innerHTML = ctx + `<div class="info block">${t.noMaterial ? '공개된 발표자료가 없음' : '이 발표자료는 AI 처리가 허용되지 않음'} → <b>근거 자료 없음</b>. 이 발표는 연구 연결 분석을 제공하지 않음.</div>`;
+    } else if (!t.analysis) {
+      pbody.innerHTML = ctx + (ui.analysisShown[id] === 'loading'
+        ? `<div class="plabel">① 근거 조회 → ② 근거 기반 생성 → ③ 인용 검증</div><div class="loading"><div></div><div style="width:80%"></div><div style="width:60%"></div></div>`
+        : ui.analysisShown[id] === 'done'
+          ? `<div class="sec fact">발표자료에서 확인한 사실</div><div class="ai-item gap">연구 프로필과 관련된 슬라이드를 찾지 못함 → 근거 부족. 이 발표는 내 연구와 관련성이 낮을 수 있음.</div>
+             <div class="info">목업: 분석 결과 예시는 <a href="#/c/${CONF.id}/talk/${MAIN}" style="color:var(--accent);font-weight:700">101호 10:00 발표</a>에서 볼 수 있음</div>`
+          : `<button class="btn primary" id="runA">내 연구와 연결해 보기</button><div class="info">발표자료 중 연구 프로필과 관련된 슬라이드만 골라 분석함. AI는 연구의 타당성·독창성을 판정하지 않음.</div>`);
+      const run = $('#runA');
+      if (run) run.addEventListener('click', () => { ui.analysisShown[id] = 'loading'; Talk(id); setTimeout(() => { ui.analysisShown[id] = 'done'; if (location.hash.endsWith(id)) Talk(id); }, 1300); });
+    } else {
+      const A = t.analysis; let k = 0;
+      const fb = key => `<div class="fb">${[['u', '유용함'], ['w', '근거 틀림'], ['x', '관련 없음']].map(([v, l]) => `<button data-fb="${key}:${v}" class="${ui.fb[key] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      const item = (cls, label, text, cites) => { const key = `${id}-${k++}`; return `
+        <label class="ai-item ${cls}"><input type="checkbox" data-pick="${key}" data-text="${(label ? `[AI 제안 · ${label}] ` : '[사실] ') + text}${cites.length ? ` (슬라이드 ${cites.join(', ')})` : ''}">
+          <div>${label ? `<span class="k">${label}</span>` : ''}${text}${cites.length ? (cls === 'fact' ? citeHtml(cites) : `<span style="font-size:11px;color:var(--faint)"> 관련 </span>${citeHtml(cites)}`) : ''}${fb(key)}</div></label>`; };
+      pbody.innerHTML = ctx + `
+        <div class="sec fact">● 발표자료에서 확인한 사실 <span class="hint">문장마다 출처 슬라이드</span></div>
+        ${A.facts.map(([x, c]) => item('fact', '', x, c)).join('')}
+        <div class="sec ai">◆ AI 확장 제안 <span class="hint">연구자 검토 필요</span></div>
+        ${[...A.ideas, ...A.conds, ...A.next].map(([l, x, c]) => item('sug', l, x, c)).join('')}
+        ${A.gaps.map(g => `<div class="ai-item gap">⚠ 근거 부족 · ${g}</div>`).join('')}
+        <div class="save-bar"><span>AI는 연구의 타당성·독창성을 판정하지 않음</span><button class="btn primary" id="saveSel">선택한 항목 노트에 저장</button></div>`;
+      $('#saveSel').addEventListener('click', () => {
+        const picked = [...app.querySelectorAll('[data-pick]:checked')].map(c => c.dataset.text);
+        if (!picked.length) { toast('저장할 항목을 먼저 선택'); return; }
+        const m = store.get('memo.' + id, memo);
+        store.set('memo.' + id, (m ? m + '\n\n' : '') + picked.join('\n'));
+        toast(`${picked.length}개 항목을 발표 전체 메모에 저장했어요`);
+        app.querySelectorAll('[data-pick]:checked').forEach(c => c.checked = false);
+      });
+      app.querySelectorAll('[data-fb]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); const [key, v] = b.dataset.fb.split(':'); ui.fb[key] = ui.fb[key] === v ? null : v;
+        b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b && ui.fb[key] === v)); }));
+    }
+    const inc = $('#incNotes'); if (inc) inc.addEventListener('change', e => { ui.includeNotes = e.target.checked; toast(e.target.checked ? '슬라이드 노트를 분석 맥락에 포함' : '슬라이드 노트 제외'); });
+  }
+  pbody.querySelectorAll('[data-cite]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); go(+b.dataset.cite); }));
+}
+
+/* ===================== global events & router ===================== */
+document.addEventListener('click', e => {
+  const s = e.target.closest('[data-star]');
+  if (s) { e.preventDefault(); e.stopPropagation(); const id = s.dataset.star;
+    if (stars.has(id)) { stars.delete(id); matOnly.delete(id); toast('내 일정에서 뺐어요'); }
+    else { stars.add(id); const cf = conflictsOf(id); toast(cf.length ? `저장됨 · ${cf[0].room}호 저장 발표와 시간이 겹쳐요` : '내 일정에 저장했어요'); }
+    saveStars(); render(); return; }
+  const m = e.target.closest('[data-mat]');
+  if (m) { e.stopPropagation(); const id = m.dataset.mat; matOnly.has(id) ? matOnly.delete(id) : matOnly.add(id); saveStars(); render(); return; }
+  const g = e.target.closest('[data-go]');
+  if (g) { location.hash = `#/c/${CONF.id}/talk/${g.dataset.go}`; return; }
+  const r = e.target.closest('[data-room]');
+  if (r) { $('#layer').innerHTML = ''; location.hash = `#/c/${CONF.id}/room/${r.dataset.room}`; return; }
+  const f = e.target.closest('[data-focus]');
+  if (f) { ui.ttFocus = f.dataset.focus; render(); return; }
+  const tt = e.target.closest('[data-toast]');
+  if (tt) toast(tt.dataset.toast);
+});
+
+$('#profileBtn').addEventListener('click', () => modal(`
+  <h3>연구 프로필</h3><p>학회 입장 시 한 번 입력하고 모든 발표의 추천·분석에 재사용한다. 기본 비공개.</p>
+  <div class="field"><label>연구 주제</label><input id="pf1" value="${profile.topic}"></div>
+  <div class="field"><label>현재 해결하려는 문제</label><textarea id="pf2" rows="2">${profile.problem}</textarea></div>
+  <div class="field"><label>관심 키워드 (쉼표로 구분)</label><input id="pf3" value="${profile.keywords}"></div>
+  <div class="row-btns"><button class="btn" data-close>취소</button><button class="btn primary" id="pfSave">저장</button></div>`,
+  bg => bg.querySelector('#pfSave').addEventListener('click', () => {
+    profile = { topic: $('#pf1').value, problem: $('#pf2').value, keywords: $('#pf3').value };
+    store.set('profile', profile); $('#layer').innerHTML = ''; toast('연구 프로필을 저장했어요'); render(); })));
+
+function render() {
+  const h = location.hash.replace(/^#/, '') || '/';
+  const p = h.split('/').filter(Boolean);
+  if (p[0] !== 'c') return Landing();
+  if (p.length === 2) return Home();
+  if (p[2] === 'schedule') return Schedule();
+  if (p[2] === 'talks') return Talks();
+  if (p[2] === 'room') return Room(p[3]);
+  if (p[2] === 'talk') return Talk(p[3]);
+  Landing();
+}
+window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
+render();
+</script>
+</body>
+</html>

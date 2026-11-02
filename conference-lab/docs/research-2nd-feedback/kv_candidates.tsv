@@ -1,0 +1,120 @@
+venue	slides_url	title
+neurips2024	https://neurips.cc/media/neurips-2024/Slides/93343.pdf	SILENCE: Protecting privacy in offloaded speech understanding on resource-constrained devices
+neurips2024	https://neurips.cc/media/neurips-2024/Slides/97810_kV8LxVM.pdf	PrivacyLens: Evaluating Privacy Norm Awareness of Language Models in Action
+neurips2024	https://neurips.cc/media/neurips-2024/Slides/96635_RgA7HMs.pdf	ArkVale: Efficient Generative LLM Inference with Recallable Key-Value Eviction
+neurips2024	https://neurips.cc/media/neurips-2024/Slides/95811.pdf	Efficient Multi-task LLM Quantization and Serving for Multiple LoRA Adapters
+neurips2024	https://neurips.cc/media/neurips-2024/Slides/93451_nyXkv6D.pdf	Neural Persistence Dynamics
+neurips2024	https://neurips.cc/media/neurips-2024/Slides/98001.pdf	You Only Cache Once: Decoder-Decoder Architectures for Language Models
+neurips2024	https://neurips.cc/media/neurips-2024/Slides/96833.pdf	You Only Cache Once: Decoder-Decoder Architectures for Language Models
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/115877.pdf	EfficientNav: Towards On-Device Object-Goal Navigation with Navigation Map Caching and Retrieval
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/118717.pdf	Cost-Efficient LLM Training with Lifetime-Aware Tensor Offloading via GPUDirect Storage
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/117996_cOx7IYM.pdf	Transcending Cost-Quality Tradeoff in Agent Serving via Session-Awareness
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/116061_qIBpEIC.pdf	KVLink: Accelerating Large Language Models via Efficient KV Cache Reuse
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/116667.pdf	InfiniPot-V: Memory-Constrained KV Cache Compression for Streaming Video Understanding
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/119320.pdf	MUSTAFAR: Promoting Unstructured Sparsity for KV Cache Pruning in LLM Inference
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/115615.pdf	PrefixKV: Adaptive Prefix KV Cache is What Vision Instruction-Following Models Need for Efficient Generation
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/118483_yFf2A4d.pdf	Generative Caching for Structurally Similar Prompts and Responses
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/117148_PSkg4Am.pdf	NSNQuant: A Double Normalization Approach for Calibration-Free Low-Bit Vector Quantization of KV Cache
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/119974.pdf	Loquetier: A Virtualized Multi-LoRA Framework for Unified LLM Fine-tuning and Serving
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/119940_LQvdwmd.pdf	SpecEdge: Scalable Edge-Assisted Serving Framework for Interactive LLMs
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/116615.pdf	Robustifying Learning-Augmented Caching Efficiently without Compromising 1-Consistency
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/116352.pdf	Value-Guided KV Compression for LLMs via Approximated CUR Decomposition
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/115578_YqSQLON.pdf	Ada-KV: Optimizing KV Cache Eviction by Adaptive Budget Allocation for Efficient LLM Inference
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/120162_enYA7hC.pdf	REASONING COMPILER: LLM-Guided Optimizations for Efficient Model Serving
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/117337.pdf	ElasticMM: Efficient Multimodal LLMs Serving with Elastic Multimodal Parallelism
+neurips2025	https://neurips.cc/media/neurips-2025/Slides/117032.pdf	Efficient Training-Free Online Routing for High-Volume Multi-LLM Serving
+icml2024	https://icml.cc/media/icml-2024/Slides/32797_kVksNRX.pdf	Adaptive Robust Learning using Latent Bernoulli Variables
+icml2024	https://icml.cc/media/icml-2024/Slides/34760.pdf	DéjàVu: KV-cache Streaming for Fast, Fault-tolerant Generative LLM Serving
+icml2025	https://icml.cc/media/icml-2025/Slides/43982_5xwNSlD.pdf	On-the-Fly Adaptive Distillation of Transformer to Dual-State  Linear Attention for Long-Context LLM Serving
+icml2025	https://icml.cc/media/icml-2025/Slides/43487.pdf	KVTuner: Sensitivity-Aware Layer-Wise Mixed-Precision KV Cache Quantization for Efficient and Nearly Lossless LLM Inference
+icml2025	https://icml.cc/media/icml-2025/Slides/44053.pdf	ShadowKV: KV Cache in Shadows for High-Throughput Long-Context LLM Inference
+icml2025	https://icml.cc/media/icml-2025/Slides/45499.pdf	HarmoniCa: Harmonizing Training and Inference for Better Feature Caching in Diffusion Transformer Acceleration
+icml2025	https://icml.cc/media/icml-2025/Slides/45995.pdf	Auto-reconfiguration for Latency Minimization in CPU-based DNN Serving
+icml2025	https://icml.cc/media/icml-2025/Slides/45253.pdf	RocketKV: Accelerating Long-Context LLM Inference via Two-Stage KV Cache Compression
+icml2025	https://icml.cc/media/icml-2025/Slides/43926.pdf	EPIC: Efficient Position-Independent Caching for Serving Large Language Models
+icml2026	https://icml.cc/media/icml-2026/Slides/63430.pdf	Do Transformers Need Three Projections? Systematic Study of QKV Variants
+icml2026	https://icml.cc/media/icml-2026/Slides/65393_KvdRUfg.pdf	ViSurf: Visual Supervised-and-Reinforcement Fine-Tuning for Large Vision-and-Language Models
+icml2026	https://icml.cc/media/icml-2026/Slides/66319.pdf	FlashBlock: Attention Caching for Efficient Long-Context Block Diffusion
+icml2026	https://icml.cc/media/icml-2026/Slides/61572.pdf	LRAgent: Efficient KV Cache Sharing for Multi-LoRA LLM Agents
+icml2026	https://icml.cc/media/icml-2026/Slides/67042.pdf	Position: LLM Serving Needs Mathematical Optimization and Algorithmic Foundations, Not Just Heuristics
+icml2026	https://icml.cc/media/icml-2026/Slides/63108.pdf	Online Linear Programming for Multi-Objective Routing in LLM Serving
+icml2026	https://icml.cc/media/icml-2026/Slides/66051_fvXbf19.pdf	A Queueing-Theoretic Framework for Stability Analysis of LLM Inference with KV Cache Memory Constraints
+icml2026	https://icml.cc/media/icml-2026/Slides/61148.pdf	Tvcache: A Tool-Value Cache for Post-Training LLM Agents
+icml2026	https://icml.cc/media/icml-2026/Slides/63654.pdf	FAST-AR: Fast Autoregressive Video Diffusion and World Models with Temporal Cache Compression and Sparse Attention
+icml2026	https://icml.cc/media/icml-2026/Slides/64026_kV8aaZd.pdf	AutoRPA: Efficient GUI Automation through LLM-Driven Code Synthesis from Interactions
+icml2026	https://icml.cc/media/icml-2026/Slides/62313.pdf	Functional Cache Grafting: Robust and Rapid Code-Policy Synthesis for Embodied Agents
+icml2026	https://icml.cc/media/icml-2026/Slides/63954.pdf	NaviCache: Test-Time Self-Calibration Caching for Video Generation
+icml2026	https://icml.cc/media/icml-2026/Slides/62607.pdf	OBCache: Optimal Brain KV Cache Pruning for Efficient Long-Context LLM Inference
+icml2026	https://icml.cc/media/icml-2026/Slides/60751.pdf	ParisKV: Fast and Drift-Robust KV-Cache Retrieval for Long-Context LLMs
+icml2026	https://icml.cc/media/icml-2026/Slides/64027.pdf	Robust Linear Dueling Bandits with Post-serving Context under Unknown Delays and Adversarial Corruptions
+icml2026	https://icml.cc/media/icml-2026/Slides/65502_KVYyXMP.pdf	Learning the ESG Geometry with Domain Aware Language Models
+icml2026	https://icml.cc/media/icml-2026/Slides/64036.pdf	Not All Prefills Are Equal: PPD Disaggregation for Multi-turn LLM Serving
+icml2026	https://icml.cc/media/icml-2026/Slides/64516.pdf	Test-Time Training with KV Binding Is Secretly Linear Attention
+icml2026	https://icml.cc/media/icml-2026/Slides/64774.pdf	HARD-KV: Head-Adaptive Regularization for Decoding-time KV Compression
+mlsys2024	https://mlsys.org/media/mlsys-2024/Slides/2655.pdf	Atom: Low-Bit Quantization for Efficient and Accurate LLM Serving
+mlsys2024	https://mlsys.org/media/mlsys-2024/Slides/2634.pdf	Punica: Multi-Tenant LoRA Serving
+mlsys2024	https://mlsys.org/media/mlsys-2024/Slides/2646_kDMaJJA.pdf	Keyformer: KV Cache reduction through key tokens selection for Efficient Generative Inference
+mlsys2024	https://mlsys.org/media/mlsys-2024/Slides/2638.pdf	SiDA: Sparsity-Inspired Data-Aware Serving for Efficient and Scalable  Large Mixture-of-Experts Models
+mlsys2025	https://mlsys.org/media/mlsys-2025/Slides/3270.pdf	LServe: Efficient Long-sequence LLM Serving with Unified Sparse Attention
+mlsys2025	https://mlsys.org/media/mlsys-2025/Slides/3260.pdf	Marconi: Prefix Caching for the Era of Hybrid LLMs
+mlsys2025	https://mlsys.org/media/mlsys-2025/Slides/3288.pdf	QServe:W4A8KV4 Quantization and System Co-design for Efficient LLM Serving
+mlsys2025	https://mlsys.org/media/mlsys-2025/Slides/3231.pdf	SOLA: Optimizing SLO Attainment for Large Language Model Serving with State-Aware Scheduling
+mlsys2025	https://mlsys.org/media/mlsys-2025/Slides/3230.pdf	NEO: Saving GPU Memory Crisis with CPU Offloading for Online LLM Inference
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3587.pdf	ContextPilot: Fast Long-Context Inference via Context Reuse
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3531.pdf	Efficient Long-Context Language Model Training by Core Attention Disaggregation
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3641.pdf	SkipKV: Selective Skipping of KV Generation and Storage for Efficient Inference with Large Reasoning Models
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3537_WMw6BYe.pdf	FlashAgents: Accelerating Multi-Agent LLM Systems via Streaming Prefill Overlap
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3576_1JOoaYa.pdf	DriftBench: Measuring and Predicting Infrastructure Drift in LLM Serving Systems
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3628_fwRBDdZ.pdf	GriNNder: Breaking the Memory Capacity Wall in Full-Graph GNN Training with Storage Offloading
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3810_J3tlVOU.pdf	ContextPilot: Fast Long-Context Inference via Context Reuse
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3756.pdf	TriInfer: Hybrid EPD Disaggregation for Efficient Multimodal Large Language Model Inference
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3842.pdf	Stream2LLM: Overlap Context Streaming and Prefill for Reduced Time-to-First-Token
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3806_NIaKgZ6.pdf	AgenticCache: Cache-Driven Asynchronous Planning for Embodied AI Agents
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3787_G7LPmPu.pdf	PLA-Serve: A Prefill-Length-Aware LLM Serving System
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3760_dJT5ZOY.pdf	FlashAgents: Accelerating Multi-Agent LLM Systems via Streaming Prefill Overlap
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3732_cXYJO0z.pdf	From Tokens to Layers: Redefining Stall-Free Scheduling for MoE Serving with Layered Prefill
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3816_X9jZeWW.pdf	MorphServe: Efficient and Workload-Aware LLM Serving via Runtime Quantized Layer Swapping and KV Cache Resizing
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3795.pdf	BOute: Cost-Efficient LLM Serving with Heterogeneous LLMs and GPUs via Multi-Objective Bayesian Optimization
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3754.pdf	Efficient Long-Context Language Model Training by Core Attention Disaggregation
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3864_lxfVaNQ.pdf	SkipKV: Selective Skipping of KV Generation and Storage for Efficient Inference with Large Reasoning Models
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3844_RqcbN0P.pdf	OPKV: A High-Throughput Plugin-Driven Framework for Recallable Sparsity in Paged KV Cache Systems
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3838_zYgO11t.pdf	FlexiCache: Leveraging Temporal Stability of Attention Heads for Efficient KV Cache Management
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3747_FfJdljm.pdf	Using Span Queries to Optimize Cache and Attention Locality
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3746.pdf	Kitty: Accurate and Efficient 2-bit KV Cache Quantization with Dynamic Channel-wise Precision Boost
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3736_8a0AKFA.pdf	GhostServe: A Lightweight Checkpointing System in the Shadow for Fault-Tolerant LLM Serving
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3731_3lg6KXh.pdf	CRAFT: Fine-Grained Cost-Aware Expert Replication For Efficient Mixture-of-Experts Serving
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3851_xn3JSf6.pdf	GriNNder: Breaking the Memory Capacity Wall in Full-Graph GNN Training with Storage Offloading
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3843.pdf	PROMPTS: PeRformance Optimization via Multi-Agent Planning for LLM Training and Serving
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3833.pdf	BatchLLM: Optimizing Large Batched LLM Inference with Global Prefix Sharing and Throughput-oriented Token Batching
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3846.pdf	HELIOS : Adaptive Model And Early-Exit Selection for Efficient LLM Inference Serving
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3834_VmkjzHq.pdf	SHIP: SRAM-Based Huge Inference Pipelines for Fast LLM Serving
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3819_593EcQk.pdf	Beyond the Buzz: A Pragmatic Take on Inference Disaggregation
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3745_jivse2G.pdf	Scaling Up Large Language Models Serving Systems for Semantic Job Search
+mlsys2026	https://mlsys.org/media/mlsys-2026/Slides/3799_Hct4euu.pdf	DriftBench: Measuring and Predicting Infrastructure Drift in LLM Serving Systems
+atc24	https://www.usenix.org/system/files/atc24_slides-xia.pdf	Quant-LLM: Accelerating the Serving of Large Language Models via FP6-Centric Algorithm-System Co-Design on Modern GPUs
+atc24	https://www.usenix.org/system/files/atc24_slides-li-zhiyue.pdf	StreamCache: Revisiting Page Cache for File Scanning on Fast Storage Devices
+atc24	https://www.usenix.org/system/files/atc24_slides-peng.pdf	ScalaCache: Scalable User-Space Page Cache Management with Software-Hardware Coordination
+fast25	https://www.usenix.org/system/files/fast25_slides-qin.pdf	Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot
+fast25	https://www.usenix.org/system/files/fast25_slides-chen-weijian-impress.pdf	IMPRESS: An Importance-Informed Multi-Tier Prefix KV Storage System for Large Language Model Inference
+fast25	https://www.usenix.org/system/files/fast25_slides-zhou_wenbin.pdf	3L-Cache: Low Overhead and Precise Learning-based Eviction Policy for Caches
+fast26	https://www.usenix.org/system/files/fast26_slides_zheng.pdf	SolidAttention: Low-Latency SSD-based Serving on Memory-Constrained PCs
+fast26	https://www.usenix.org/system/files/fast26_slides_liu-yang.pdf	CacheSlide: Unlocking Cross Position-Aware KV Cache Reuse for Accelerating LLM Serving
+fast26	https://www.usenix.org/system/files/fast26_slides_ye.pdf	Cache-Centric Multi-Resource Allocation for Storage Services
+fast26	https://www.usenix.org/system/files/fast26_slides_meignan-masson.pdf	uCache: A Customizable Unikernel-based IO Cache
+nsdi25	https://www.usenix.org/system/files/nsdi25_slides-yang.pdf	GPU-Disaggregated Serving for Deep Learning Recommendation Models at Scale
+nsdi25	https://www.usenix.org/system/files/nsdi25_slides-lin_shengkai.pdf	ONCache: A Cache-Based Low-Overhead Container Overlay Network
+nsdi25	https://www.usenix.org/system/files/nsdi25_slides-ni.pdf	From Address Blocks to Authorized Prefixes: Redesigning RPKI ROV with a Hierarchical Hashing Scheme for Fast and Memory-Efficient Validation
+nsdi26	https://www.usenix.org/system/files/nsdi26_slides-lou.pdf	HydraServe: Minimizing Cold Start Latency for Serverless LLM Serving in Public Clouds
+nsdi26	https://www.usenix.org/system/files/nsdi26_slides-hosseini.pdf	CacheCatalyst: Enhancing Web Caching for the Latency-Constrained Internet
+nsdi26	https://www.usenix.org/system/files/nsdi26_slides-zhu-jingyuan.pdf	Detecting and Diagnosing Errors in Serving Archived Web Pages
+nsdi26	https://www.usenix.org/system/files/nsdi26_slides-zhang-wei.pdf	JITServe: SLO-aware LLM Serving with Imprecise Request Information
+osdi24	https://www.usenix.org/system/files/osdi24_slides-lee.pdf	InfiniGen: Efficient Generative Inference of Large Language Models with Dynamic KV Cache Management
+osdi24	https://www.usenix.org/system/files/osdi24_slides-sun-biao.pdf	Llumnix: Dynamic Scheduling for Large Language Model Serving
+osdi24	https://www.usenix.org/system/files/osdi24_slides-zhong-yinmin.pdf	DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving
+osdi24	https://www.usenix.org/system/files/osdi24_slides-wu-bingyang.pdf	dLoRA: Dynamically Orchestrating Requests and Adapters for LoRA LLM Serving
+osdi26	https://www.usenix.org/system/files/osdi26_slides-liu_guangda.pdf	ECHO: Efficient KV Cache Offloading with Lossless Prefetching for Serving Native Sparse Attention LLMs
+osdi26	https://www.usenix.org/system/files/osdi26_slides-luo.pdf	No Buffer, No Bottleneck: Efficient Zero-Copy KV Cache Offloading for Long-Context LLMs
+osdi26	https://www.usenix.org/system/files/osdi26_slides-du-jiangsu.pdf	Efficient LLM Serving on Commodity GPU Clusters with Data-Reduced Cross-Instance Orchestration
+osdi26	https://www.usenix.org/system/files/osdi26_slides-hwang.pdf	Revisiting Pipeline Parallelism for LLM Serving
+osdi26	https://www.usenix.org/system/files/osdi26_slides-yao.pdf	OpenTela: Unifying Decentralized Computing Resources for Heterogeneous LLM Serving (Operational Systems)
+osdi26	https://www.usenix.org/system/files/osdi26_slides_mao-ziming-writeguards.pdf	WriteGuards: Distributed Storage Support for Strongly Consistent Caches

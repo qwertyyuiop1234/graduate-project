@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>디자인 레퍼런스 — Conference Lab</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Pretendard, system-ui, sans-serif; background: #ececec; color: #111; padding: 40px 16px 80px; }
+  .page { max-width: 1180px; margin: 0 auto; }
+  .page > h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+  .page > p.lead { margin-top: 8px; color: #555; line-height: 1.6; }
+  .nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 36px; }
+  .nav a { text-decoration: none; color: #111; background: #fff; border: 1px solid #ccc; padding: 6px 12px; border-radius: 999px; font-size: 14px; }
+
+  .option { margin-bottom: 56px; }
+  .opt-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+  .opt-head .tag { font-weight: 800; font-size: 13px; background: #111; color: #fff; padding: 3px 9px; border-radius: 4px; }
+  .opt-head h2 { font-size: 22px; letter-spacing: -0.01em; }
+  .opt-desc { color: #444; line-height: 1.6; font-size: 15px; margin-bottom: 4px; }
+  .opt-refs { color: #777; font-size: 13px; margin-bottom: 14px; }
+  .opt-refs b { color: #444; }
+  .swatches { display: flex; gap: 6px; margin-bottom: 14px; }
+  .swatches span { width: 22px; height: 22px; border-radius: 4px; border: 1px solid rgba(0,0,0,.12); }
+
+  /* ---------- shared mockup skeleton ---------- */
+  .frame { border-radius: 12px; overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.12); }
+  .url { font: 12px/1 'IBM Plex Mono', monospace; padding: 9px 14px; }
+  .mock .top { padding: 18px 22px 14px; }
+  .mock .crumb { font-size: 12px; }
+  .mock h3 { font-size: 21px; margin: 6px 0 4px; line-height: 1.35; }
+  .mock .meta { font-size: 13px; }
+  .mock .body { display: grid; grid-template-columns: 1.35fr 1fr; gap: 0; }
+  .mock .viewer { padding: 18px 22px; }
+  .mock .slide { aspect-ratio: 16/10; padding: 18px; display: flex; flex-direction: column; }
+  .mock .stitle { font-size: 14px; font-weight: 600; }
+  .mock .ssub { font-size: 11px; margin-top: 2px; }
+  .mock .bars { flex: 1; display: flex; align-items: flex-end; gap: 14%; padding: 14px 8% 0; }
+  .mock .bars div { flex: 1; position: relative; }
+  .mock .bars div span { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font-size: 10px; }
+  .mock .axis { height: 20px; }
+  .mock .thumbs { display: flex; gap: 6px; margin-top: 12px; align-items: center; }
+  .mock .thumbs i { font-style: normal; width: 44px; height: 28px; display: grid; place-items: center; font-size: 11px; }
+  .mock .thumbs .pg { margin-left: auto; font-size: 12px; }
+  .mock .panel { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 8px; }
+  .mock .tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+  .mock .tabs span { font-size: 13px; padding: 6px 10px; cursor: default; }
+  .mock .sec-label { font-size: 11px; font-weight: 700; letter-spacing: .04em; margin-top: 4px; }
+  .mock .item { font-size: 13px; line-height: 1.5; padding: 9px 11px; }
+  .mock .item b { display: block; font-size: 11px; margin-bottom: 2px; }
+  .mock .cite { white-space: nowrap; font-size: 11px; margin-left: 4px; text-decoration: none; }
+  .mock button { margin-top: 4px; font: inherit; font-size: 13px; padding: 9px; cursor: pointer; }
+  @media (max-width: 760px) { .mock .body { grid-template-columns: 1fr; } }
+
+  /* ---------- A. 학술 에디토리얼 ---------- */
+  .A .frame { background: #fbf8f1; color: #2b2620; }
+  .A .url { background: #efe9dc; color: #8a7f6c; }
+  .A .mock { font-family: Pretendard, sans-serif; }
+  .A .mock h3 { font-family: 'Noto Serif KR', serif; font-weight: 700; font-size: 23px; }
+  .A .mock .crumb { color: #9b4a1c; font-weight: 600; letter-spacing: .02em; }
+  .A .mock .meta { color: #7a6f5e; }
+  .A .mock .top { border-bottom: 1px solid #e3dccb; }
+  .A .mock .slide { background: #fff; border: 1px solid #e3dccb; }
+  .A .mock .stitle { font-family: 'Noto Serif KR', serif; }
+  .A .mock .ssub, .A .mock .bars span { color: #8a7f6c; }
+  .A .mock .bars div { background: #c9b99a; } .A .mock .bars div.hl { background: #9b4a1c; }
+  .A .mock .thumbs i { border: 1px solid #e3dccb; background: #fff; color: #8a7f6c; } .A .mock .thumbs i.on { border-color: #9b4a1c; color: #9b4a1c; }
+  .A .mock .panel { border-left: 1px solid #e3dccb; }
+  .A .mock .tabs span { border-bottom: 2px solid transparent; color: #8a7f6c; } .A .mock .tabs span.on { border-color: #9b4a1c; color: #2b2620; font-weight: 600; }
+  .A .mock .sec-label { color: #2b2620; font-family: 'Noto Serif KR', serif; font-size: 13px; letter-spacing: 0; }
+  .A .mock .sec-label.ai { color: #4b5d7a; }
+  .A .mock .fact { border-left: 3px solid #2b2620; background: #fff; }
+  .A .mock .idea, .A .mock .cond, .A .mock .next { border-left: 3px dashed #4b5d7a; background: #f1f0ef; font-style: italic; }
+  .A .mock .item b { color: #4b5d7a; font-style: normal; }
+  .A .mock .gap { color: #9b4a1c; font-size: 12px; padding: 4px 11px; }
+  .A .mock .cite { color: #9b4a1c; border-bottom: 1px solid #9b4a1c; }
+  .A .mock button { background: #2b2620; color: #fbf8f1; border: 0; }
+
+  /* ---------- B. 미니멀 SaaS ---------- */
+  .B .frame { background: #fff; color: #18181b; }
+  .B .url { background: #f4f4f5; color: #a1a1aa; border-bottom: 1px solid #e4e4e7; }
+  .B .mock .crumb { color: #71717a; }
+  .B .mock h3 { font-weight: 650; letter-spacing: -0.02em; }
+  .B .mock .meta { color: #71717a; }
+  .B .mock .top { border-bottom: 1px solid #e4e4e7; }
+  .B .mock .slide { background: #fafafa; border: 1px solid #e4e4e7; border-radius: 8px; }
+  .B .mock .ssub, .B .mock .bars span { color: #a1a1aa; }
+  .B .mock .bars div { background: #d4d4d8; border-radius: 3px 3px 0 0; } .B .mock .bars div.hl { background: #4f46e5; }
+  .B .mock .thumbs i { border: 1px solid #e4e4e7; border-radius: 5px; color: #a1a1aa; } .B .mock .thumbs i.on { border-color: #4f46e5; color: #4f46e5; box-shadow: 0 0 0 2px #e0e7ff; }
+  .B .mock .thumbs .pg { color: #71717a; }
+  .B .mock .panel { border-left: 1px solid #e4e4e7; background: #fcfcfc; }
+  .B .mock .tabs { background: #f4f4f5; padding: 3px; border-radius: 8px; }
+  .B .mock .tabs span { border-radius: 6px; color: #71717a; flex: 1; text-align: center; } .B .mock .tabs span.on { background: #fff; color: #18181b; box-shadow: 0 1px 2px rgba(0,0,0,.08); font-weight: 600; }
+  .B .mock .sec-label { color: #71717a; text-transform: uppercase; }
+  .B .mock .sec-label.ai { color: #7c3aed; }
+  .B .mock .fact { border: 1px solid #e4e4e7; border-radius: 8px; background: #fff; }
+  .B .mock .idea, .B .mock .cond, .B .mock .next { border: 1px solid #ede9fe; border-radius: 8px; background: #faf5ff; }
+  .B .mock .item b { color: #7c3aed; }
+  .B .mock .gap { border: 1px dashed #fca5a5; color: #b91c1c; border-radius: 8px; font-size: 12px; background: #fff; }
+  .B .mock .cite { background: #eef2ff; color: #4f46e5; padding: 1px 6px; border-radius: 4px; }
+  .B .mock button { background: #18181b; color: #fff; border: 0; border-radius: 8px; }
+
+  /* ---------- C. 다크 리서치 툴 ---------- */
+  .C .frame { background: #0d1117; color: #e6edf3; }
+  .C .url { background: #161b22; color: #6e7681; border-bottom: 1px solid #21262d; }
+  .C .mock .crumb { color: #7ee787; font-family: 'IBM Plex Mono', monospace; }
+  .C .mock h3 { font-weight: 600; }
+  .C .mock .meta { color: #8b949e; }
+  .C .mock .top { border-bottom: 1px solid #21262d; }
+  .C .mock .slide { background: #161b22; border: 1px solid #30363d; border-radius: 6px; }
+  .C .mock .ssub, .C .mock .bars span { color: #6e7681; font-family: 'IBM Plex Mono', monospace; }
+  .C .mock .bars div { background: #30363d; } .C .mock .bars div.hl { background: #58a6ff; }
+  .C .mock .thumbs i { background: #161b22; border: 1px solid #30363d; color: #6e7681; border-radius: 4px; font-family: 'IBM Plex Mono', monospace; } .C .mock .thumbs i.on { border-color: #58a6ff; color: #58a6ff; }
+  .C .mock .thumbs .pg { color: #8b949e; font-family: 'IBM Plex Mono', monospace; }
+  .C .mock .panel { border-left: 1px solid #21262d; background: #010409; }
+  .C .mock .tabs span { color: #8b949e; border-radius: 6px; } .C .mock .tabs span.on { background: #21262d; color: #e6edf3; }
+  .C .mock .sec-label { font-family: 'IBM Plex Mono', monospace; color: #7ee787; letter-spacing: 0; }
+  .C .mock .sec-label::before { content: '# '; }
+  .C .mock .sec-label.ai { color: #d2a8ff; }
+  .C .mock .fact { background: #0d1117; border: 1px solid #238636; border-radius: 6px; }
+  .C .mock .idea, .C .mock .cond, .C .mock .next { background: #0d1117; border: 1px solid #6e40c9; border-radius: 6px; }
+  .C .mock .item b { color: #d2a8ff; font-family: 'IBM Plex Mono', monospace; }
+  .C .mock .gap { color: #f0883e; font-family: 'IBM Plex Mono', monospace; font-size: 12px; border: 1px dashed #9e6a03; border-radius: 6px; }
+  .C .mock .cite { color: #58a6ff; font-family: 'IBM Plex Mono', monospace; }
+  .C .mock button { background: #238636; color: #fff; border: 1px solid #2ea043; border-radius: 6px; }
+
+  /* ---------- D. 부드러운 노트앱 ---------- */
+  .D .frame { background: #fffdfa; color: #37352f; }
+  .D .url { background: #f7f5f0; color: #b0aca2; }
+  .D .mock .crumb { color: #9b9a97; }
+  .D .mock .crumb::before { content: '📍 '; }
+  .D .mock h3 { font-weight: 700; }
+  .D .mock .meta { color: #9b9a97; }
+  .D .mock .slide { background: #fff; border-radius: 14px; box-shadow: 0 2px 10px rgba(55,53,47,.08); }
+  .D .mock .ssub, .D .mock .bars span { color: #9b9a97; }
+  .D .mock .bars div { background: #e9e5dc; border-radius: 8px 8px 0 0; } .D .mock .bars div.hl { background: #f2a46a; }
+  .D .mock .thumbs i { background: #fff; border-radius: 8px; color: #9b9a97; box-shadow: 0 1px 4px rgba(55,53,47,.08); } .D .mock .thumbs i.on { background: #fdecc8; color: #37352f; }
+  .D .mock .thumbs .pg { color: #9b9a97; }
+  .D .mock .panel { background: #f7f5f0; border-radius: 16px; margin: 14px 14px 14px 0; }
+  .D .mock .tabs span { border-radius: 999px; color: #9b9a97; } .D .mock .tabs span.on { background: #37352f; color: #fff; }
+  .D .mock .sec-label { color: #448361; font-size: 12px; letter-spacing: 0; }
+  .D .mock .sec-label::before { content: '✅ '; }
+  .D .mock .sec-label.ai { color: #9065b0; } .D .mock .sec-label.ai::before { content: '💡 '; }
+  .D .mock .fact { background: #edf3ec; border-radius: 10px; }
+  .D .mock .idea { background: #f6f3f9; border-radius: 10px; }
+  .D .mock .cond { background: #fbf3db; border-radius: 10px; }
+  .D .mock .next { background: #e7f3f8; border-radius: 10px; }
+  .D .mock .item b { color: #6b6965; }
+  .D .mock .gap { background: #fdebec; color: #c4554d; border-radius: 10px; font-size: 12px; }
+  .D .mock .cite { background: #fff; color: #448361; padding: 1px 7px; border-radius: 999px; }
+  .D .mock button { background: #fff; border: 1px solid #e3e0d8; border-radius: 10px; color: #37352f; font-weight: 600; }
+
+  /* ---------- E. 컨퍼런스 브랜딩 (고대비) ---------- */
+  .E .frame { background: #fff; color: #0b0b0b; }
+  .E .url { background: #0b0b0b; color: #ffe600; }
+  .E .mock .top { background: #1d3cff; color: #fff; padding: 22px 22px 18px; }
+  .E .mock .crumb { color: #ffe600; font-family: 'Space Grotesk', Pretendard, sans-serif; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .E .mock h3 { font-family: 'Space Grotesk', Pretendard, sans-serif; font-weight: 700; font-size: 24px; letter-spacing: -0.01em; }
+  .E .mock .meta { color: #c7cfff; }
+  .E .mock .slide { background: #f3f3f3; border: 2px solid #0b0b0b; }
+  .E .mock .stitle { font-family: 'Space Grotesk', Pretendard, sans-serif; }
+  .E .mock .ssub, .E .mock .bars span { color: #555; }
+  .E .mock .bars div { background: #0b0b0b; } .E .mock .bars div.hl { background: #ff3d2e; }
+  .E .mock .thumbs i { border: 2px solid #0b0b0b; font-weight: 700; } .E .mock .thumbs i.on { background: #ffe600; }
+  .E .mock .thumbs .pg { font-weight: 700; }
+  .E .mock .panel { border-left: 2px solid #0b0b0b; }
+  .E .mock .tabs span { border: 2px solid #0b0b0b; font-weight: 700; } .E .mock .tabs span.on { background: #0b0b0b; color: #ffe600; }
+  .E .mock .sec-label { background: #0b0b0b; color: #fff; padding: 4px 8px; align-self: flex-start; font-family: 'Space Grotesk', Pretendard, sans-serif; }
+  .E .mock .sec-label.ai { background: #ff3d2e; }
+  .E .mock .fact { border: 2px solid #0b0b0b; }
+  .E .mock .idea, .E .mock .cond, .E .mock .next { border: 2px dashed #ff3d2e; background: #fff6f5; }
+  .E .mock .item b { color: #ff3d2e; text-transform: uppercase; letter-spacing: .04em; }
+  .E .mock .gap { background: #ffe600; font-weight: 700; font-size: 12px; }
+  .E .mock .cite { background: #1d3cff; color: #fff; padding: 1px 6px; font-weight: 700; }
+  .E .mock button { background: #ffe600; border: 2px solid #0b0b0b; font-weight: 800; box-shadow: 3px 3px 0 #0b0b0b; }
+
+  .note { margin-top: 48px; background: #fff; border-radius: 12px; padding: 20px 22px; line-height: 1.7; font-size: 15px; }
+  .note h2 { font-size: 18px; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Conference Lab 목업 디자인 레퍼런스</h1>
+  <p class="lead">같은 화면(개별 발표 + ‘내 연구 연결’ 패널)에 다섯 가지 방향을 적용했다. 모든 발표·수치는 가상 예시다.<br>
+  비교 포인트는 <b>‘사실(근거 슬라이드)’과 ‘AI 제안’이 얼마나 분명히 갈리는가</b>, 그리고 <b>현장에서 휴대폰으로 읽기 편한가</b>다.</p>
+  <nav class="nav">
+    <a href="#A">A 학술 에디토리얼</a><a href="#B">B 미니멀 SaaS</a><a href="#C">C 다크 리서치 툴</a><a href="#D">D 부드러운 노트앱</a><a href="#E">E 컨퍼런스 브랜딩</a>
+  </nav>
+
+  <section class="option A" id="A">
+    <div class="opt-head"><span class="tag">A</span><h2>학술 에디토리얼</h2></div>
+    <p class="opt-desc">종이 논문 같은 따뜻한 미색 배경, 제목은 세리프. 사실은 실선, AI 제안은 점선 + 이탤릭으로 구분한다. 차분하고 ‘연구 도구’ 느낌.</p>
+    <p class="opt-refs"><b>참고:</b> Distill.pub, arXiv HTML, Semantic Reader, Elicit</p>
+    <div class="swatches"><span style="background:#fbf8f1"></span><span style="background:#2b2620"></span><span style="background:#9b4a1c"></span><span style="background:#4b5d7a"></span></div>
+    <div class="frame"><div class="url">conferencelab.app/2026-acl/talk/kv-reuse-scheduling</div><div class="slot"></div></div>
+  </section>
+
+  <section class="option B" id="B">
+    <div class="opt-head"><span class="tag">B</span><h2>미니멀 SaaS</h2></div>
+    <p class="opt-desc">흰 바탕, 회색 선, 포인트 색 하나(인디고). 사실은 흰 카드, AI 제안은 보라 틴트 카드. 가장 무난하고 구현이 쉽다 (shadcn/ui, Tailwind 기본과 가까움).</p>
+    <p class="opt-refs"><b>참고:</b> Linear, Vercel Dashboard, shadcn/ui, Cal.com</p>
+    <div class="swatches"><span style="background:#ffffff"></span><span style="background:#18181b"></span><span style="background:#4f46e5"></span><span style="background:#7c3aed"></span></div>
+    <div class="frame"><div class="url">conferencelab.app/2026-acl/talk/kv-reuse-scheduling</div><div class="slot"></div></div>
+  </section>
+
+  <section class="option C" id="C">
+    <div class="opt-head"><span class="tag">C</span><h2>다크 리서치 툴</h2></div>
+    <p class="opt-desc">개발자 도구 같은 다크 테마, 라벨과 인용은 모노스페이스. 사실은 초록 테두리, AI 제안은 보라 테두리. 시스템·GPU 연구자 취향, 어두운 발표장에서 눈부심이 적다.</p>
+    <p class="opt-refs"><b>참고:</b> GitHub Dark, Raycast, Warp, Weights &amp; Biases</p>
+    <div class="swatches"><span style="background:#0d1117"></span><span style="background:#7ee787"></span><span style="background:#58a6ff"></span><span style="background:#d2a8ff"></span></div>
+    <div class="frame"><div class="url">conferencelab.app/2026-acl/talk/kv-reuse-scheduling</div><div class="slot"></div></div>
+  </section>
+
+  <section class="option D" id="D">
+    <div class="opt-head"><span class="tag">D</span><h2>부드러운 노트앱</h2></div>
+    <p class="opt-desc">둥근 모서리, 파스텔 블록, 이모지 아이콘. 아이디어·조건·후속 과제를 색으로 따로 구분한다. 친근하고 노트 작성 중심.</p>
+    <p class="opt-refs"><b>참고:</b> Notion, Craft, Reflect, Apple Notes</p>
+    <div class="swatches"><span style="background:#fffdfa"></span><span style="background:#edf3ec"></span><span style="background:#f6f3f9"></span><span style="background:#fbf3db"></span><span style="background:#f2a46a"></span></div>
+    <div class="frame"><div class="url">conferencelab.app/2026-acl/talk/kv-reuse-scheduling</div><div class="slot"></div></div>
+  </section>
+
+  <section class="option E" id="E">
+    <div class="opt-head"><span class="tag">E</span><h2>컨퍼런스 브랜딩 (고대비)</h2></div>
+    <p class="opt-desc">굵은 원색 블록과 두꺼운 테두리. 학회마다 메인 색을 바꿔 끼우기 좋다. AI 제안은 빨간 점선. 눈에 잘 띄지만 오래 읽으면 피곤할 수 있다.</p>
+    <p class="opt-refs"><b>참고:</b> Config(Figma), Vercel Ship, 네오브루탈리즘 이벤트 사이트, Whova 학회 브랜딩</p>
+    <div class="swatches"><span style="background:#1d3cff"></span><span style="background:#ffe600"></span><span style="background:#ff3d2e"></span><span style="background:#0b0b0b"></span></div>
+    <div class="frame"><div class="url">conferencelab.app/2026-acl/talk/kv-reuse-scheduling</div><div class="slot"></div></div>
+  </section>
+
+  <div class="note">
+    <h2>고르는 방법</h2>
+    하나를 고르거나, 섞어서 골라도 된다. 예: “B 레이아웃 + D의 항목별 색 구분”, “C인데 라이트 모드도”.<br>
+    브라우저 폭을 줄이면 휴대폰 화면(1열)도 확인할 수 있다.
+  </div>
+</div>
+
+<template id="mock">
+  <div class="mock">
+    <div class="top">
+      <div class="crumb">2026 ACL · 1층 101호 · 10:00–10:20</div>
+      <h3>Prefix 공유 에이전트를 위한 KV cache 재사용 스케줄링</h3>
+      <div class="meta">발표자 홍길동 (가상) · 초록 보기</div>
+    </div>
+    <div class="body">
+      <div class="viewer">
+        <div class="slide">
+          <div class="stitle">슬라이드 12 · 실험 결과</div>
+          <div class="ssub">공유 prefix 길이별 TTFT (가상 데이터)</div>
+          <div class="bars">
+            <div style="height:90%"><span>0</span></div>
+            <div style="height:68%"><span>1K</span></div>
+            <div class="hl" style="height:41%"><span>4K</span></div>
+            <div style="height:30%"><span>8K</span></div>
+          </div>
+          <div class="axis"></div>
+        </div>
+        <div class="thumbs"><i>10</i><i>11</i><i class="on">12</i><i>13</i><i>14</i><span class="pg">◀ 12 / 18 ▶</span></div>
+      </div>
+      <aside class="panel">
+        <div class="tabs"><span>노트</span><span>요약</span><span class="on">내 연구 연결</span></div>
+        <div class="sec-label">발표자료에서 확인한 사실</div>
+        <div class="item fact">공유 prefix가 길수록 TTFT 감소 폭이 커짐 <a class="cite">슬라이드 12</a></div>
+        <div class="item fact">측정 환경은 단일 GPU, vLLM 기반 <a class="cite">슬라이드 9</a></div>
+        <div class="sec-label ai">AI 확장 제안 · 연구자 검토 필요</div>
+        <div class="item idea"><b>적용 아이디어</b>skill schema에서 공통 지시문을 앞쪽에 고정해 prefix 적중률을 높인다</div>
+        <div class="item cond"><b>조건·한계</b>멀티 GPU나 다른 서빙 엔진에서는 수치가 다를 수 있다</div>
+        <div class="item next"><b>후속 과제</b>skill 2–3개로 prefix 순서별 TTFT를 작게 비교해 본다</div>
+        <div class="item gap">근거 부족 · 메모리 사용량은 자료에 없음</div>
+        <button>선택한 항목 노트에 저장</button>
+      </aside>
+    </div>
+  </div>
+</template>
+<script>
+  const tpl = document.getElementById('mock');
+  document.querySelectorAll('.slot').forEach(s => s.appendChild(tpl.content.cloneNode(true)));
+</script>
+</body>
+</html>
