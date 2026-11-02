@@ -12,6 +12,12 @@
 # 실제 발표자료·샘플 데이터는 커밋하지 않음 (AGENTS.md §11)
 conference-lab/prototype/data/
 
+# iCloud 동기화 제외 폴더 (덱 원본, 가상환경, 모델 캐시) — AGENTS.md §7
+*.nosync
+
+# 연구 프로필 원문·동의 기록은 커밋하지 않음 (docs/profile-consent.md)
+conference-lab/eval/profiles/
+
 # Python (uv)
 __pycache__/
 .venv/
