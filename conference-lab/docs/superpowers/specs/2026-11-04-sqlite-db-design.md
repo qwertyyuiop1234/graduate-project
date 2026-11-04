@@ -148,7 +148,7 @@ conference-lab/backend/
 |---|---|---|
 | `analysis` | user_id, talk_id, gen_mode, model_id, temperature, included_notes(0/1), created_at | gen_mode ∈ `a`/`b` |
 | `analysis_item` | analysis_id, kind, text, evidence_status, saved_to_note(0/1), position | kind ∈ `fact`/`idea`/`condition`/`follow_up`. evidence_status ∈ `verified`/`insufficient`/`unverified` |
-| `analysis_evidence` | item_id, slide_id, quote(NULL 가능) | PK(item_id, slide_id) |
+| `analysis_evidence` | id, item_id, slide_id, quote(NULL 가능) | 같은 항목 안에서 (slide_id, quote) 중복은 `save_analysis`가 거부한다 (fact 하나가 같은 슬라이드의 문장 두 개를 인용할 수 있다) |
 | `feedback` | user_id, analysis_item_id(NULL 가능), recommended_talk_id(NULL 가능), label, created_at | label ∈ `useful`/`wrong_evidence`/`irrelevant`. CHECK: 두 대상 중 정확히 하나만 NOT NULL |
 | `event_log` | user_id(NULL 가능), event, payload(JSON TEXT), created_at | `json_valid(payload)` |
 
@@ -163,6 +163,7 @@ conference-lab/backend/
   - `abstract`: `talk.id`
   - `profile`: `user.id`
 - `target_id`는 대상 테이블이 셋으로 나뉘어 FK를 걸 수 없다. 그래서 `put_embedding`에서 대상이 실제로 있는지 확인한다.
+- 대신 트리거 3개가 대상이 지워질 때 벡터도 지운다 (`slide`, `talk`, `user`의 AFTER DELETE). CASCADE로 지워질 때도 트리거가 실행된다 (SQLite 3.51에서 확인).
 
 ### 4.7 삭제 규칙
 
@@ -186,7 +187,8 @@ conference-lab/backend/
 | | `can_manage_session(user_id, session_id)`, `can_edit_talk(user_id, talk_id)` | bool |
 | `conference` | `create_conference(actor_id, ...)` | 생성자를 organizer로 자동 등록 |
 | | `add_room`, `add_session`, `add_common_event`, `assign_host` | organizer만 |
-| | `add_talk(actor_id, session_id, ...)`, `update_talk` | organizer 또는 그 세션 host. 발표 시간은 세션 시간 안이어야 함 |
+| | `add_talk(actor_id, session_id, ...)` | organizer 또는 그 세션 host. 발표 시간은 세션 시간 안이어야 함 |
+| | `update_talk(actor_id, talk_id, **fields)` | organizer, 그 세션 host, 그 발표의 speaker (AGENTS.md §3: 발표자는 자기 발표 정보를 관리) |
 | | `add_speaker(actor_id, talk_id, user_id)` | organizer 또는 그 세션 host |
 | | `timetable(conference_id, date)` | 공통 일정 + 모든 room의 세션·발표 |
 | | `room_timetable(room_id, date)` | 공통 일정을 포함한 호실 타임테이블 |
@@ -194,7 +196,9 @@ conference-lab/backend/
 | `material` | `add_material(actor_id, talk_id, file_path, sha256, mime, visibility, ai_processing)` | organizer, 세션 host, 그 발표의 speaker |
 | | `set_material_policy(actor_id, material_id, visibility=None, ai_processing=None)` | 위와 같은 권한 |
 | | `set_material_status`, `add_slide`, `add_slide_part` | 추출 작업(②)이 호출. actor 검사 없음 (백그라운드 작업용) |
-| | `can_view_material(user_id, material_id) → bool` | §6 규칙 |
+| | `get_material(material_id)` | |
+| | `can_view_material(user_id, material_id) → bool` | §6 규칙. `user_id=None`은 로그인 안 한 사용자 |
+| | `list_materials(user_id, talk_id)`, `list_slides(user_id, material_id)` | 볼 수 있는 자료만. 뷰어용 (AI 처리용이 아님) |
 | | `ai_usable_slides(talk_id) → {slides, reason}` | §6 AI 게이트 |
 | `personal` | `upsert_profile(user_id, topic, problem, keywords)`, `get_profile(actor_id, user_id)` | 본인만 |
 | | `save_schedule(user_id, talk_id, status)`, `remove_schedule` | |
@@ -210,9 +214,7 @@ conference-lab/backend/
 | | `iter_embeddings(target_type, model) → iterator[(target_id, bytes)]` | 팀원이 `np.frombuffer(..., np.float32)`로 변환 |
 | `log` | `log_event(user_id, event, payload)` | payload에 `body`·`text`·`note` 키가 있으면 `ValidationError` |
 
-- numpy는 의존성으로 넣지 않는다.
-  - `put_embedding`은 float 시퀀스를 `array('f')`로 바꾼다.
-  - numpy 배열이 들어오면 `tobytes()`가 있는지 보고 그 값을 쓴다.
+- numpy는 의존성으로 넣지 않는다. `put_embedding`은 받은 값(list, tuple, numpy 1차원 배열 모두 가능)을 `array('f')`로 바꿔 저장한다.
 
 ---
 
@@ -262,6 +264,7 @@ conference-lab/backend/
 | `no_material` | 자료 없음 |
 | `ai_not_allowed` | 허용된 자료 없음 |
 | `not_ready` | 추출 완료 전 |
+| `no_usable_slides` | 추출은 끝났지만 쓸 수 있는 슬라이드가 없음 (전부 추출 실패) |
 
 슬라이드가 있으면 `reason`은 `None`이다.
 
