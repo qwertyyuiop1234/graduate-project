@@ -112,7 +112,7 @@
 - 출력 스키마 고정: `facts[]`, `ideas[]`, `conditions[]`, `follow_ups[]`. 각 항목에 `text`, `evidence_status`. `fact`는 `evidence: [{slide_id, quote}]` 필수, 나머지 항목은 관련 `slide_ids[]` 선택.
 - 검색 (1단계 기본안, 실험으로 확정):
   - 프로필 → 질의 3종: 영어 키워드 / 원문(한·영 혼합) / LLM이 정리한 영어 문장.
-  - bge-m3 dense(pgvector `halfvec`) + 어휘 검색(bge-m3 sparse `sparsevec` 또는 PostgreSQL FTS) → RRF로 합침 → 리랭커(bge-reranker-v2-m3 또는 Qwen3-Reranker-0.6B).
+  - bge-m3 dense + 어휘 검색(bge-m3 sparse 또는 키워드) → RRF로 합침 → 리랭커(bge-reranker-v2-m3 또는 Qwen3-Reranker-0.6B). 벡터는 SQLite `embedding` 테이블에 저장하고, 검색 구현은 하위 프로젝트 ③(팀원)에서 정한다 (`docs/adr-001-sqlite.md`).
   - 검색 단위는 슬라이드 1장이다. 초록은 별도 단위로 둔다.
 - 추천: 위 검색 결과를 발표 단위로 모아 쓴다. 초록과 슬라이드 본문을 모두 비교하고, 추천 이유를 한 문장으로 생성한다.
 
@@ -132,11 +132,11 @@
 |---|---|
 | 웹 | React 기반 (Next.js 등) |
 | API | FastAPI (문서 처리와 같은 Python) |
-| DB | PostgreSQL |
+| DB | **확정 (2026-11-04): SQLite** + 표준 `sqlite3`, 마이그레이션 SQL. 패키지 `backend/conflab_db`. 근거 `docs/adr-001-sqlite.md` |
 | 파일 | S3 호환 객체 저장소 |
 | 파싱 | PyMuPDF(텍스트 레이어 + 슬라이드 PNG, AGPL), python-pptx(표·차트·노트). 글자가 적은 슬라이드만 OCR(Tesseract / PaddleOCR). 그림·차트는 VLM 설명(T3) |
-| 검색 | PostgreSQL 안에서 처리: FTS + pgvector(bge-m3 dense `halfvec`, sparse `sparsevec`) → RRF → 리랭커. PG FTS는 한국어 토크나이저가 기본으로 없고 `ts_rank`는 BM25가 아니다 → 한국어는 Kiwi로 미리 분절하거나 bge-m3 sparse를 쓴다 |
-| 임베딩 | bge-m3 (허깅페이스 사전학습 모델, 로컬 실행). 파인튜닝은 보류: 검색이 병목으로 확인되고 학습 쌍(피드백 로그 등)이 쌓인 뒤 재검토 |
+| 검색 | bge-m3 dense·sparse + RRF + 리랭커. 벡터는 SQLite `embedding` 테이블(float32 BLOB)에 두고, 검색 방식은 하위 프로젝트 ③에서 정한다. 한국어 어휘 검색은 Kiwi 분절 또는 bge-m3 sparse |
+| 임베딩 | bge-m3 (허깅페이스 사전학습 모델, 로컬 실행). 파인튜닝은 보류: 검색이 병목으로 확인되고 학습 쌍(피드백 로그 등)이 쌓인 뒤 재검토 저장: `conflab_db.embedding` (`put_embedding`, `iter_embeddings`) |
 | LLM | 상용 API 1종, **비교 실험 기간 중 모델 고정**. 근거 판정용으로 다른 계열 모델 1종. 1단계·중간보고 생성 모델은 **Gemini API 무료 구간** (2026-11-02 결정, §11 데이터 규칙). 판정용은 미정 (Claude·GPT 키 또는 로컬 오픈 모델) |
 
 스택이 확정되면 이 표를 "확정"으로 바꾸고, 아래 7절의 명령어를 채운다. 확정 전에는 새 의존성 추가 전에 사용자에게 확인한다.
@@ -162,9 +162,10 @@ conference-lab/
   - git 데이터는 iCloud 밖 `~/dev/graduate-project.git`에 있다 (`졸프/.git`은 gitdir 포인터 파일).
   - 원격은 GitHub private `qwertyyuiop1234/graduate-project`이고, 협업자는 2인이다.
 - iCloud 동기화 제외: 덱 원본, 가상환경, 모델 캐시처럼 크거나 자주 바뀌는 폴더는 이름 끝에 `.nosync`를 붙인다. 예: `prototype/data.nosync/`, uv 환경 `UV_PROJECT_ENVIRONMENT=.venv.nosync`. 이 이름들은 `.gitignore`에 넣는다.
-- 설치: `TBD`
-- 개발 서버: `TBD`
-- 테스트: `TBD`
+- 설치 (DB 계층): `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv sync`
+- 가상 학회 DB: `UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab_db.seed data.nosync/conflab.db`
+- 개발 서버: 없음 (프로토타입 단계에서는 HTTP 서버를 만들지 않는다, 2026-11-04)
+- 테스트: `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run pytest -q`
 - 린트/포맷: `TBD`
 
 ---
