@@ -8,8 +8,8 @@ from .migrate import migrate as _migrate  # keep conflab_db.migrate pointing at 
 __all__ = ["connect", "open_db"]
 
 
-def open_db(path: str | os.PathLike = ":memory:") -> sqlite3.Connection:
+def open_db(path: str | os.PathLike = ":memory:", *, check_same_thread: bool = True) -> sqlite3.Connection:
     """Connect and bring the schema up to date."""
-    conn = connect(path)
+    conn = connect(path, check_same_thread=check_same_thread)
     _migrate(conn)
     return conn

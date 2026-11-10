@@ -115,6 +115,9 @@ AI_NOT_ALLOWED = {"101-a2"}
 NO_MATERIAL = {"104-p3"}
 FAILED_PAGES = {"102-a1": {5}}
 DEFAULT_SCHEDULE = ["101-a1", "102-a1", "101-p2"]
+# 목업의 기본 노트 (참가자, 메인 발표)
+MAIN_SLIDE_NOTES = {6: "4K부터 TTFT가 크게 줄어듦 → skill 공통 지시문 길이가 4K 이상인지 확인해 볼 것"}
+MAIN_MEMO = "질문: 멀티 GPU에서도 prefix 트리를 공유하는지? 발표 후 확인"
 
 # 테스트 프로필: prototype-spec.md §3.1 (사용자 본인의 연구, 원문 유지)
 PROFILE = {
@@ -188,16 +191,23 @@ def seed(conn: sqlite3.Connection) -> dict:
                     visibility="attendees_only",
                     ai_processing="not_allowed" if talk_key in AI_NOT_ALLOWED else "allowed")["id"]
                 failed = FAILED_PAGES.get(talk_key, set())
+                slide_ids = {}
                 for page_no, text in enumerate(slides, start=1):
                     slide = material.add_slide(conn, m, page_no, extraction_failed=page_no in failed)["id"]
+                    slide_ids[page_no] = slide
                     if page_no not in failed:
                         material.add_slide_part(conn, slide, "text_layer", text)
                 material.set_material_status(conn, m, "ready")
+                if is_main:
+                    main_slides = slide_ids
 
     auth.add_member(conn, attendee, conf, attendee, "attendee")
     personal.upsert_profile(conn, attendee, **PROFILE)
     for key in DEFAULT_SCHEDULE:
         personal.save_schedule(conn, attendee, talks[key], "attend")
+    for page_no, body in MAIN_SLIDE_NOTES.items():
+        personal.upsert_note(conn, attendee, talks[MAIN_KEY], body, slide_id=main_slides[page_no])
+    personal.upsert_note(conn, attendee, talks[MAIN_KEY], MAIN_MEMO)
 
     return {"conference_id": conf, "users": {"organizer": org, "host": host, "attendee": attendee}, "talks": talks}
 

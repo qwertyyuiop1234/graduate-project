@@ -82,13 +82,7 @@ def get_analysis(conn: sqlite3.Connection, actor_id: int, analysis_id: int) -> d
     if a["user_id"] != actor_id:
         raise PermissionDenied("analysis results are visible only to their owner")
     items = _q.many(conn, "SELECT * FROM analysis_item WHERE analysis_id = ? ORDER BY position", (analysis_id,))
-    for it in items:
-        it["evidence"] = _q.many(
-            conn,
-            "SELECT e.slide_id, sl.page_no, e.quote FROM analysis_evidence e JOIN slide sl ON sl.id = e.slide_id"
-            " WHERE e.item_id = ? ORDER BY e.id",
-            (it["id"],))
-    a["items"] = items
+    a["items"] = _with_evidence(conn, items)
     return a
 
 
@@ -117,3 +111,60 @@ def add_feedback(conn: sqlite3.Connection, user_id: int, label: str, *, analysis
     return _q.insert(
         conn, "INSERT INTO feedback(user_id, analysis_item_id, recommended_talk_id, label) VALUES (?, ?, ?, ?)",
         (user_id, analysis_item_id, recommended_talk_id, label))
+
+
+def unmark_saved_to_note(conn: sqlite3.Connection, actor_id: int, item_id: int) -> None:
+    """Undo mark_saved_to_note (the user removed the item from their notes)."""
+    if _item_owner(conn, item_id) != actor_id:
+        raise PermissionDenied("only the owner can change saved analysis items")
+    _q.run(conn, "UPDATE analysis_item SET saved_to_note = 0 WHERE id = ?", (item_id,))
+
+
+def latest_analysis(conn: sqlite3.Connection, user_id: int, talk_id: int) -> dict | None:
+    """The user's most recent analysis of this talk, with items and evidence, or None."""
+    row = _q.one(conn, "SELECT id FROM analysis WHERE user_id = ? AND talk_id = ? ORDER BY id DESC LIMIT 1",
+                 (user_id, talk_id))
+    return None if row is None else get_analysis(conn, user_id, row["id"])
+
+
+def _with_evidence(conn: sqlite3.Connection, items: list[dict]) -> list[dict]:
+    for it in items:
+        it["evidence"] = _q.many(
+            conn,
+            "SELECT e.slide_id, sl.page_no, e.quote FROM analysis_evidence e JOIN slide sl ON sl.id = e.slide_id"
+            " WHERE e.item_id = ? ORDER BY e.id",
+            (it["id"],))
+    return items
+
+
+def saved_items(conn: sqlite3.Connection, user_id: int, talk_id: int) -> list[dict]:
+    """Items the user kept (saved_to_note) from any of their analyses of this talk."""
+    items = _q.many(
+        conn,
+        "SELECT i.* FROM analysis_item i JOIN analysis a ON a.id = i.analysis_id"
+        " WHERE a.user_id = ? AND a.talk_id = ? AND i.saved_to_note = 1 ORDER BY a.id, i.position",
+        (user_id, talk_id))
+    return _with_evidence(conn, items)
+
+
+def item_feedback(conn: sqlite3.Connection, user_id: int, analysis_id: int) -> dict[int, str]:
+    """Latest feedback label per item of one analysis: {item_id: label}."""
+    rows = _q.many(
+        conn,
+        "SELECT f.analysis_item_id AS item_id, f.label FROM feedback f"
+        " JOIN analysis_item i ON i.id = f.analysis_item_id"
+        " WHERE f.user_id = ? AND i.analysis_id = ? ORDER BY f.id",
+        (user_id, analysis_id))
+    return {r["item_id"]: r["label"] for r in rows}
+
+
+def dismissed_talks(conn: sqlite3.Connection, user_id: int, conference_id: int) -> list[int]:
+    """Talks the user marked as an irrelevant recommendation in this conference."""
+    rows = _q.many(
+        conn,
+        "SELECT DISTINCT f.recommended_talk_id AS talk_id FROM feedback f"
+        " JOIN talk t ON t.id = f.recommended_talk_id JOIN session s ON s.id = t.session_id"
+        " JOIN room r ON r.id = s.room_id"
+        " WHERE f.user_id = ? AND r.conference_id = ? AND f.label = 'irrelevant' ORDER BY f.recommended_talk_id",
+        (user_id, conference_id))
+    return [r["talk_id"] for r in rows]

@@ -1,6 +1,6 @@
 import sqlite3
 
-from conflab_db import auth, material, seed
+from conflab_db import auth, material, personal, seed
 
 
 def test_seed_counts(conn):
@@ -20,6 +20,13 @@ def test_seed_reproduces_mockup_edge_cases(conn):
     assert [s["page_no"] for s in usable] == [1, 2, 3, 4, 6]
     main = material.ai_usable_slides(conn, talks["101-a1"])["slides"]
     assert len(main) == 8 and "A100 80GB" in main[4]["parts"][0]["text"]
+
+
+def test_seed_adds_mockup_notes(conn):
+    out = seed.seed(conn)
+    user = out["users"]["attendee"]
+    notes = personal.list_notes(conn, user, user, out["talks"]["101-a1"])
+    assert [(n["page_no"], n["body"][:6]) for n in notes] == [(None, "질문: 멀티"), (6, "4K부터 T")]
 
 
 def test_seed_users_can_log_in(conn):

@@ -46,3 +46,16 @@ def test_many_returns_list_of_dicts(raw):
     _q.insert(raw, "INSERT INTO t(k, n) VALUES ('a', 1)")
     _q.insert(raw, "INSERT INTO t(k, n) VALUES ('b', 2)")
     assert _q.many(raw, "SELECT k FROM t ORDER BY k") == [{"k": "a"}, {"k": "b"}]
+
+
+def test_connection_can_move_to_another_thread(tmp_path):
+    import threading
+
+    from conflab_db import open_db
+
+    conn = open_db(tmp_path / "t.db", check_same_thread=False)
+    out = []
+    t = threading.Thread(target=lambda: out.append(conn.execute("SELECT 1 AS x").fetchone()["x"]))
+    t.start(); t.join()
+    conn.close()
+    assert out == [1]
