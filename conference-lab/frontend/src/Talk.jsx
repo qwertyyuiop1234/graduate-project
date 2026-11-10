@@ -1,0 +1,286 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, dropPending, GIVE_UP, hhmm, keepPending, readPending } from "./api.js";
+import { AI_REASON, AiMark, aiReason, Speaker, StarButton } from "./Timetable.jsx";
+
+const KIND = { idea: "적용 아이디어", condition: "적용 전 확인할 조건·한계", follow_up: "작은 후속 실험" };
+const FEEDBACK = [["useful", "유용함"], ["wrong_evidence", "근거 틀림"], ["irrelevant", "관련 없음"]];
+
+function Slide({ s, n }) {
+  const [broken, setBroken] = useState(false); // 이미지를 못 읽으면 추출 텍스트로 대신 보여 준다
+  if (!s) return <div className="slide empty">발표자료 없음</div>;
+  return (
+    <div className="slide">
+      {s.failed && <div className="fail">텍스트 추출 실패 · 요약·분석 근거로 쓰지 않음</div>}
+      {s.image_url && !broken ? <img src={s.image_url} alt={`슬라이드 ${n}`} onError={() => setBroken(true)} />
+        : <pre className="slidetext">{s.text || "(텍스트 없음)"}</pre>}
+      <span className="no">{n}</span>
+    </div>
+  );
+}
+
+// 저장한 항목의 근거 상태 (분석 화면과 같은 말)
+function StatusTag({ it }) {
+  if (it.kind !== "fact") return <span className="tag">연구자 검토 필요</span>;
+  return it.evidence_status === "verified" ? <span className="tag ok">인용 확인됨</span> : <span className="tag warn">근거 부족</span>;
+}
+
+export default function Talk({ me, talkId, talks, saved, setSchedule, notify, profile }) {
+  const t = talks[talkId];
+  const [d, setD] = useState(null);
+  const [cur, setCur] = useState(1);
+  const [tab, setTab] = useState("link");
+  const [running, setRunning] = useState(false);
+  const [withNotes, setWithNotes] = useState(false); // 분석할 때마다 다시 고른다 (§4.3)
+  const [picked, setPicked] = useState({});
+  const [drafts, setDrafts] = useState({}); // 쪽 번호 → 입력 중인 노트. 서버 응답으로 덮어쓰지 않는다
+  const [memoDraft, setMemoDraft] = useState("");
+  const [showAbs, setShowAbs] = useState(false);
+  const noteTimers = useRef({}); // 저장 대상(슬라이드 id 또는 memo)마다 따로 기다린다
+
+  // 노트 입력값(drafts·memoDraft)은 처음 한 번만 서버 값으로 채운다. 그 뒤 다시 불러와도 입력 중인 글을 덮지 않는다
+  const reload = async () => {
+    const data = await api("GET", `/api/talks/${talkId}`);
+    setD(data);
+    return data;
+  };
+  useEffect(() => {
+    reload().then((data) => {
+      // 아직 보내지 못한 이 발표의 노트가 브라우저에 남아 있으면 그것을 보여 준다
+      const page = Object.fromEntries((data.slides || []).map((s) => [s.id, s.page_no]));
+      const pend = Object.values(readPending()).filter((p) => p.userId === me?.id && p.talkId === talkId);
+      setMemoDraft(pend.find((p) => p.slideId === null)?.body ?? (data.memo || ""));
+      setDrafts(Object.fromEntries(pend.filter((p) => page[p.slideId]).map((p) => [page[p.slideId], p.body])));
+    }).catch((e) => notify(`불러오지 못함 · ${e.message}`));
+  }, [talkId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const slides = d?.slides || [];
+  const total = slides.length;
+  const result = d?.analysis;
+  const evidencePages = useMemo(() => new Set((result?.items || []).filter((i) => i.kind === "fact").flatMap((i) => i.pages)), [result]);
+
+  if (!t) return <main><div className="info">발표를 찾을 수 없음</div></main>;
+  if (!d) return <main><div className="center muted">불러오는 중…</div></main>;
+
+  const reason = aiReason(t);
+  const canAI = d.access === "ok" && !reason;
+  const blocked = d.access === "denied" ? "자료 열람 권한이 없어 분석할 수 없음." : AI_REASON[reason]?.[1] || "이 발표 자료는 분석에 쓸 수 없음.";
+  const noteDraft = drafts[cur] ?? d.notes?.[String(cur)] ?? "";
+
+  // 저장 대상마다 0.5초 기다렸다 보낸다. 보내기 전에 브라우저에 보관해 두고, 저장되면 지운다 (로그인이 끊겨도 남는다)
+  const saveNote = (body, slideId, page) => {
+    const key = slideId ?? "memo";
+    window.clearTimeout(noteTimers.current[key]);
+    noteTimers.current[key] = window.setTimeout(async () => {
+      keepPending(me?.id, talkId, slideId, body);
+      try {
+        await api("PUT", `/api/talks/${talkId}/notes`, { slide_id: slideId ?? null, body, expect_user_id: me?.id ?? null });
+        dropPending(me?.id, talkId, slideId, body);
+        // 다시 불러오지 않고 이 값만 반영한다 (그 사이 입력한 글을 덮지 않게)
+        setD((prev) => (slideId == null ? { ...prev, memo: body } : { ...prev, notes: { ...prev.notes, [String(page)]: body } }));
+      } catch (e) {
+        if (e.status === 401) return; // 로그인 화면으로 간다. 보관한 노트는 다시 로그인하면 저장한다
+        if (e.status === 409) { // 다른 탭에서 계정이 바뀌었다. 보관본은 원래 사용자가 다시 로그인하면 저장한다
+          notify(e.message);
+          window.dispatchEvent(new Event("conflab:session"));
+          return;
+        }
+        if (GIVE_UP.includes(e.status)) {
+          dropPending(me?.id, talkId, slideId, body);
+          notify(`노트 저장 실패 · ${e.message}`);
+        } else { // 연결 끊김·서버 오류: 이 브라우저에 남겨 두고 새로고침하거나 다시 로그인하면 보낸다
+          notify(`노트를 아직 못 보냄 · 이 브라우저에 보관함 (새로고침하면 다시 보냄)`);
+        }
+      }
+    }, 500);
+  };
+
+  const run = async () => {
+    setRunning(true);
+    try {
+      await api("POST", `/api/talks/${talkId}/analysis`, { include_notes: withNotes });
+      await reload();
+      setPicked({});
+    } catch (e) {
+      notify(e.status === 409 ? e.message : `분석 실패 · ${e.message}`);
+    }
+    setWithNotes(false);
+    setRunning(false);
+  };
+
+  const feedback = async (itemId, label) => {
+    try {
+      await api("POST", `/api/analysis-items/${itemId}/feedback`, { label });
+      await reload();
+      notify(label === "useful" ? "유용함으로 기록" : "기록함 · 평가 데이터에 반영");
+    } catch (e) {
+      notify(`기록 실패 · ${e.message}`);
+    }
+  };
+
+  const savePicked = async () => {
+    const ids = Object.keys(picked).filter((k) => picked[k]);
+    if (!ids.length) return notify("저장할 항목을 먼저 선택");
+    try {
+      for (const id of ids) await api("POST", `/api/analysis-items/${id}/save`);
+      await reload();
+      setPicked({});
+      notify(`${ids.length}개 저장 · 노트 탭에서 유형·근거와 함께 볼 수 있어요`);
+    } catch (e) {
+      notify(`저장 실패 · ${e.message}`);
+    }
+  };
+
+  const go = (n) => setCur(Math.min(Math.max(1, n), total));
+  const facts = (result?.items || []).filter((i) => i.kind === "fact");
+  const sugs = (result?.items || []).filter((i) => i.kind !== "fact" && i.evidence_status !== "insufficient");
+  const gaps = (result?.items || []).filter((i) => i.kind !== "fact" && i.evidence_status === "insufficient");
+  const pageChips = (pages, cls) => pages.map((p) => (
+    <button key={p} className={`chip ${cls}`} onClick={() => go(p)}>슬라이드 {p}</button>
+  ));
+  const fb = (it) => (
+    <div className="fb">
+      {FEEDBACK.map(([v, label]) => (
+        <button key={v} className={it.feedback === v ? "on" : ""} onClick={() => feedback(it.id, v)}>{label}</button>
+      ))}
+    </div>
+  );
+
+  return (
+    <main>
+      <div className="crumbs"><a href="#/">시간표</a> › {t.roomName || `${t.room}호`} › {t.session}</div>
+      <div className="talkhead">
+        <div>
+          <h1>{t.title}</h1>
+          <div className="meta">
+            <Speaker t={t} /> · {hhmm(t.starts_at)}–{hhmm(t.ends_at)} · {t.roomName || `${t.room}호`} <AiMark t={t} />
+            <button className="btn ghost small" onClick={() => setShowAbs(!showAbs)}>초록 {showAbs ? "닫기" : "보기"}</button>
+          </div>
+          {showAbs && <p className="abstract">{t.abstract}</p>}
+        </div>
+        <StarButton id={t.id} saved={saved} setSchedule={setSchedule} />
+      </div>
+
+      <div className="talkgrid">
+        <section className="viewer">
+          {d.access === "ok" ? <Slide key={slides[cur - 1]?.id ?? 0} s={slides[cur - 1]} n={cur} /> : <div className="slide empty">{d.access === "no_material" ? "발표자료 미공개" : "자료 열람 권한 없음"}</div>}
+          {total > 0 && (
+            <>
+              <div className="navrow">
+                <button className="btn ghost" onClick={() => go(cur - 1)} disabled={cur === 1}>‹ 이전</button>
+                <span>{cur} / {total}</span>
+                <button className="btn ghost" onClick={() => go(cur + 1)} disabled={cur === total}>다음 ›</button>
+              </div>
+              <div className="thumbs">
+                {slides.map((s, i) => (
+                  <button key={s.id} className={`thumb ${i + 1 === cur ? "on" : ""} ${d.notes?.[String(i + 1)] ? "note" : ""} ${evidencePages.has(i + 1) ? "evid" : ""} ${s.failed ? "failed" : ""}`}
+                    onClick={() => go(i + 1)} aria-label={`슬라이드 ${i + 1}`}>{s.failed ? "!" : i + 1}</button>
+                ))}
+              </div>
+              {evidencePages.size > 0 && <div className="muted small">● 초록 테두리 = 사실의 근거 슬라이드</div>}
+            </>
+          )}
+        </section>
+
+        <section className="panel">
+          <div className="tabs" role="tablist">
+            {[["link", "내 연구 연결"], ["note", "노트"], ["sum", "요약"]].map(([k, label]) => (
+              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}</button>
+            ))}
+          </div>
+
+          {tab === "link" && (
+            !canAI ? (
+              <div className="info">{blocked}</div>
+            ) : running ? (
+              <div className="info">① 근거 조회 → ② 근거 기반 생성 → ③ 인용 검증 중…</div>
+            ) : !result ? (
+              <div>
+                <div className="ctx">
+                  <div><b>연구 프로필</b> {profile ? `${profile.topic} · ${profile.problem}` : "(없음 — 상단 ‘연구 프로필’에서 입력)"}</div>
+                  <label><input type="checkbox" checked={withNotes} onChange={(e) => setWithNotes(e.target.checked)} /> 내 슬라이드 노트도 포함 ({Object.keys(d.notes || {}).length}개) · 분석할 때마다 선택</label>
+                </div>
+                <button className="btn primary block" id="runA" onClick={run}>내 연구와 연결해 보기</button>
+                <div className="info small">사실은 근거 슬라이드와 함께, AI 제안은 따로 표시. AI는 연구의 타당성·독창성을 판정하지 않음.</div>
+              </div>
+            ) : (
+              <div>
+                {result.notice && <div className="info warn" role="note"><b>안내</b> · {result.notice}</div>}
+                <div className="ctx done">
+                  분석 맥락 · 연구 프로필 + 슬라이드 노트 {result.included_notes ? "포함" : "제외"} · {result.created_at} · {result.model_id}
+                  <button className="link" onClick={() => setD({ ...d, analysis: null })}>다시 설정</button>
+                </div>
+                <h3 className="sec fact">● 발표자료에서 확인한 사실 <span className="muted small">문장마다 출처 슬라이드 · 인용 검증</span></h3>
+                {facts.length === 0 && <div className="item gap">근거 부족 · 연구 프로필과 관련된 슬라이드를 찾지 못함.</div>}
+                {facts.map((it) => (
+                  <div key={it.id} className="item fact">
+                    <input type="checkbox" aria-label="저장할 항목으로 선택" checked={!!picked[it.id]} onChange={(e) => setPicked({ ...picked, [it.id]: e.target.checked })} />
+                    <div>
+                      <span className={`k ${it.evidence_status === "verified" ? "ok" : "warn"}`}>사실 · {it.evidence_status === "verified" ? "인용 확인됨" : "근거 부족"}{it.saved ? " · 노트에 저장됨" : ""}</span>
+                      <p>{it.text}</p>
+                      {pageChips(it.pages, "cite")}
+                      {fb(it)}
+                    </div>
+                  </div>
+                ))}
+                <h3 className="sec ai">◆ AI 제안 · 연구자 검토 필요 <span className="muted small">발표자료에 없는 추론 포함</span></h3>
+                {sugs.map((it) => (
+                  <div key={it.id} className="item sug">
+                    <input type="checkbox" aria-label="저장할 항목으로 선택" checked={!!picked[it.id]} onChange={(e) => setPicked({ ...picked, [it.id]: e.target.checked })} />
+                    <div>
+                      <span className="k ai">AI 제안 · {KIND[it.kind]}{it.saved ? " · 노트에 저장됨" : ""}</span>
+                      <p>{it.text}</p>
+                      {it.pages.length > 0 && <span className="muted small">관련 </span>}
+                      {pageChips(it.pages, "rel")}
+                      {fb(it)}
+                    </div>
+                  </div>
+                ))}
+                {gaps.map((g) => <div key={g.id} className="item gap"><b>근거 부족</b> · {g.text}</div>)}
+                <div className="savebar">
+                  <span className="muted small">AI는 연구의 타당성·독창성을 판정하지 않음 · 자동 저장 안 함</span>
+                  <button className="btn primary" onClick={savePicked}>선택한 항목 저장</button>
+                </div>
+              </div>
+            )
+          )}
+
+          {tab === "note" && (
+            <div>
+              {total > 0 && (
+                <label>슬라이드 {cur} 노트 (자동 저장, 나만 보기)
+                  <textarea id="slide-note" rows={4} value={noteDraft}
+                    onChange={(e) => { setDrafts({ ...drafts, [cur]: e.target.value }); saveNote(e.target.value, slides[cur - 1]?.id, cur); }} />
+                </label>
+              )}
+              <label>발표 전체 메모
+                <textarea rows={3} value={memoDraft} onChange={(e) => { setMemoDraft(e.target.value); saveNote(e.target.value, null); }} />
+              </label>
+              <h3>저장한 AI 항목</h3>
+              {(d.saved_items || []).length === 0 && <div className="muted small">없음</div>}
+              {(d.saved_items || []).map((it) => (
+                <div key={it.id} className={`item ${it.kind === "fact" ? "fact" : "sug"}`}>
+                  <div><span className="k">{it.kind === "fact" ? "사실" : `AI 제안 · ${KIND[it.kind]}`}</span> <StatusTag it={it} />
+                    <p>{it.text}</p>{pageChips(it.pages, it.kind === "fact" ? "cite" : "rel")}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {tab === "sum" && (
+            !canAI ? <div className="info">{blocked} 자료 기반 요약도 만들지 않음.</div>
+                : d.summary ? (
+                  <div>
+                    <div className="info small">{d.summary.note} · {d.summary.model_id}</div>
+                    {d.summary.sentences.map((x, i) => (
+                      <div key={i} className="sumitem">{x.text} {x.evidence_status === "verified" ? pageChips(x.pages, "cite") : <span className="muted small">· 근거 부족</span>}</div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="info">자료 기반 요약이 아직 없음{t.demo_label ? "" : " (가상 발표 — 요약 데이터 없음)"}.</div>
+                )
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
