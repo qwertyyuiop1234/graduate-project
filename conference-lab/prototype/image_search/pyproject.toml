@@ -1,0 +1,9 @@
+[project]
+name = "conflab-image-search"
+version = "0.1.0"
+description = "선택 실험: 슬라이드 이미지 기반 검색 (ColPali 계열, colSmol). torch 버전이 본 환경과 달라 따로 둔다"
+requires-python = ">=3.11,<3.13"
+dependencies = ["colpali-engine>=0.3.18", "numpy", "pillow"]
+
+[tool.uv]
+package = false
