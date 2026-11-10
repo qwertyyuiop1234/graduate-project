@@ -1,6 +1,8 @@
-# conflab_db
+# conflab_db · conflab_api
 
-Conference Lab의 SQLite 데이터 계층. 설계: `../docs/superpowers/specs/2026-11-04-sqlite-db-design.md`
+Conference Lab의 SQLite 데이터 계층(`conflab_db`)과 목업 화면을 DB에 연결하는 프로토타입 API(`conflab_api`).
+
+DB 계층 설계: `../docs/superpowers/specs/2026-11-04-sqlite-db-design.md`
 
 ## 설치와 테스트
 
@@ -31,6 +33,39 @@ uv run python -m conflab_db.seed data.nosync/conflab.db --force  # 지우고 다
 | `organizer@example.com` | 주최자 |
 | `host@example.com` | 101호 오전 세션 호스트 |
 | `attendee@example.com` | 참가자 (프로필, 일정 3개) |
+
+## 목업 화면을 DB에 연결해서 실행 (목업 v3)
+
+브라우저는 SQLite 파일을 직접 읽지 못하므로 FastAPI 서버가 화면(`../mockups/index-v3.html`)과 DB 사이를 잇는다.
+
+```bash
+uv run python -m conflab_db.seed data.nosync/conflab.db          # DB가 없을 때 한 번
+uv run uvicorn conflab_api.app:app --reload --port 8000           # http://localhost:8000
+```
+
+- 가상 계정으로 로그인한다 (로그인 화면에 계정 버튼이 있음).
+- DB 경로를 바꾸려면 `CONFLAB_DB=경로`를 앞에 붙인다.
+- 로그인 세션은 서버 메모리에만 있어서, 서버를 다시 켜면 다시 로그인해야 한다.
+- 처음 상태로 돌리려면 서버를 끄고 `seed ... --force`로 DB를 다시 만든다.
+
+화면에서 하는 일이 저장되는 테이블:
+
+| 화면 | 테이블 |
+|---|---|
+| ☆ 내 일정 저장 · 자료만 저장 | `schedule_item` |
+| 연구 프로필 | `research_profile` |
+| 슬라이드 노트 · 발표 전체 메모 | `note` |
+| 내 연구와 연결해 보기 | `analysis`, `analysis_item`, `analysis_evidence` |
+| 선택한 항목 저장 | `analysis_item.saved_to_note` |
+| 유용함 · 근거 틀림 · 관련 없음 | `feedback` |
+| 추천 "관련 없음" (✕) | `feedback` (`recommended_talk_id`) |
+| 일정 저장·분석 실행 기록 | `event_log` |
+
+아직 DB에 없는 것:
+
+- **연구 연결 분석은 가짜다.** `conflab_api/mock_analysis.py`가 목업의 예시 결과(101호 10:00 발표 1건)를 돌려주고, 진짜 결과처럼 DB에 저장한다. 다른 발표는 "근거 부족"(항목 0개)이 나온다. 그래도 AI 게이트(`material.ai_usable_slides`)를 거치고, 인용이 슬라이드 텍스트에 실제로 있을 때만 "인용 확인됨"으로 저장한다.
+- **자료 기반 요약과 추천(◎, 추천 이유)** 은 아직 테이블이 없어서 HTML 안에 고정돼 있다.
+- 슬라이드 이미지는 없다. 슬라이드 텍스트(`slide_part`)로 화면을 그린다.
 
 ## 사용법
 
