@@ -2,7 +2,7 @@
 
 - 작성일: 2026-10-27 (인터뷰 결과)
 - 갱신: 2026-11-02. 2차 피드백과 조사 결과를 반영했다 (`midterm-plan.md`, `professor-feedback.md`)
-- 상태: **코드 구축 전.** 2026-11-02에 사용자가 파이프라인 구축 진행을 선택했다. §7의 미정 사항을 정한 뒤 시작한다
+- 상태: **1주차 구축 중 (2026-11-03).** 수집·매니페스트·추출기 v0·추출 라벨 도구가 `../prototype/`에 있다 (사용법: `../prototype/README.md`). 검색·생성·검증은 2주차부터
 - 기준: `../AGENTS.md` §4·§5·§10.1, 2차 기획서 13·15·17p
 
 ---
@@ -28,7 +28,7 @@
 | 항목 | 결정 | 근거 |
 |---|---|---|
 | 샘플 자료 | MLSys·NeurIPS·ICML·USENIX(FAST·OSDI) 공개 발표 슬라이드 15–20개 + 초록. KV cache 후보(`research-2nd-feedback/kv_candidates.tsv`, 조사 표 23건)에서 고르고, "cache"라는 단어만 겹치는 함정 발표(웹 캐시·페이지 캐시) 2–3개를 섞는다 | ACL·EMNLP 최근 본 학회는 공개 슬라이드가 사실상 없음 (`midterm-plan.md` F9–F11) |
-| 수집 | 사용자가 직접 받아 폴더에 넣는다. 매니페스트(URL, sha256, 수집일, 라이선스 상태)를 남긴다. Underline은 쓰지 않는다. 자동 수집 시 robots.txt·요청 간격 준수 | AGENTS §11 |
+| 수집 | 덱 목록 `eval/decks.tsv`(20개: 후보 17 + 함정 3). `conflab collect`가 robots.txt를 확인하고 호스트당 10초 간격으로 PDF와 초록 페이지를 받는다. 매니페스트(URL, sha256, 수집일, 라이선스 상태, 초록 페이지가 그 덱 PDF를 링크하는지)를 남긴다. Underline은 쓰지 않고, Speaker Deck은 `fetch=manual`로 손으로 받는다 | AGENTS §11 |
 | 형식 | PDF 위주. PPTX가 있으면 함께 쓴다 | |
 | 언어 | 덱은 영어 위주. 한국어 덱은 선택(if(kakao) 등 손으로 몇 개). 프로필은 한·영 혼합 | |
 | 추출 | PyMuPDF(텍스트 레이어 + 슬라이드 PNG), python-pptx(표·차트·노트). 글자가 적은 슬라이드(15–20단어 미만)만 OCR. 그림·차트는 VLM 설명. 필드마다 출처 기록(`text_layer` / `pptx` / `notes` / `ocr` / `vlm`) | `research-2nd-feedback/a-extraction-retrieval.md` §7 |
@@ -103,22 +103,34 @@
 
 ---
 
-## 6. 산출물 (구축 시)
+## 6. 산출물
+
+`[있음]`은 2026-11-03 기준으로 만든 것, 나머지는 계획이다.
 
 ```
 prototype/
-├── data.nosync/     # 덱 원본 (iCloud·git 제외)
-├── extract          # PDF/PPTX → 슬라이드 JSONL + PNG (필드별 출처, OCR / VLM 변형)
-├── retrieve         # 어휘 / bge-m3 dense·sparse / RRF / 리랭커, 질의 3종
-├── analyze          # 조회 기반(a) / 덱 전체(b) 생성, JSON 스키마 (evidence: slide_id + quote)
-├── baselines        # B0·B1 프롬프트 원문 (동결 후 변경 금지)
-├── verify           # 코드 검사 → 로컬 검증기 → 다른 계열 LLM 판정
-├── llm              # 공급자 어댑터 (미정)
-└── report           # JSON → HTML 채점 리포트, worked example 그림
+├── pyproject.toml, uv.lock, Makefile, README.md   [있음]
+├── conflab/
+│   ├── collect.py       [있음] 덱 PDF·초록 수집, 10초 간격(리다이렉트 단계마다), 매니페스트
+│   ├── robots.py        [있음] robots.txt 해석 (RFC 9309: 와일드카드, 가장 긴 규칙)
+│   ├── extract.py       [있음] PDF → 슬라이드 JSONL + PNG, 상태·플래그, PPTX 병합
+│   ├── pptx_extract.py  [있음] PPTX 텍스트·표·차트 데이터·노트 (T1)
+│   ├── ocr.py           [있음] Tesseract (T2), 글자 적은 슬라이드만
+│   ├── sample.py, review.py, stats.py  [있음] 추출 라벨 표본 50장, 라벨링 HTML, Wilson·κ
+│   ├── (vlm)            VLM 그림 설명 (T3). LLM 키 발급 후
+│   ├── (retrieve)       어휘 / bge-m3 dense·sparse / RRF / 리랭커, 질의 3종
+│   ├── (analyze)        조회 기반(a) / 덱 전체(b) 생성, JSON 스키마 (evidence: slide_id + quote)
+│   ├── (baselines)      B0·B1 프롬프트 원문 (동결 후 변경 금지)
+│   ├── (verify)         코드 검사 → 로컬 검증기 → 다른 계열 LLM 판정
+│   ├── (llm)            공급자 어댑터 (Gemini 무료 구간 + 판정용 미정)
+│   └── (report)         JSON → HTML 채점 리포트, worked example 그림
+├── tests/               [있음] pytest 56개
+└── data.nosync/         덱 원본·초록·추출 결과·라벨링 HTML·손 전사 (iCloud·git 제외)
 eval/
-├── manifest.jsonl   # 덱 URL, sha256, 수집일, 라이선스 상태 (커밋)
-├── profiles/        # 프로필 원문 + 동의 기록 (git 제외)
-└── labels/          # 추출·관련도·근거·아이디어 라벨 (커밋)
+├── decks.tsv            [있음] 수집할 덱 목록 (커밋)
+├── manifest.jsonl       [있음] URL, sha256, 수집일, 라이선스 상태 (커밋)
+├── profiles/            프로필 원문 + 동의 기록 (git 제외)
+└── labels/              추출·관련도·근거·아이디어 라벨, 슬라이드 ID와 수치만 (커밋)
 ```
 
 ---
@@ -135,6 +147,6 @@ eval/
 | 역할 분담 | 미정 (문서·AI 담당 / 웹·평가 담당) |
 | worked example 덱 | CacheSlide 권장, 확정 전 |
 | 임베딩 모델 | 기본안 bge-m3 (로컬). 비교 후보 Qwen3-Embedding-0.6B 등 |
-| OCR 엔진 | 후보 Tesseract / PaddleOCR (추출 비교로 확정) |
+| OCR 엔진 | v0는 Tesseract 5.5(영어 `eng`만 설치됨, 한국어 덱이면 `kor` 추가 필요). PaddleOCR과는 추출 비교로 확정 |
 | 의미 일치 자동 검사 | **둔다로 결정.** 방식은 AGENTS §4.5. 정확도는 사람 라벨로 측정 |
 | 관련도 척도 | **0–3 (TREC DL 정의)로 결정** |

@@ -162,10 +162,17 @@ conference-lab/
   - git 데이터는 iCloud 밖 `~/dev/graduate-project.git`에 있다 (`졸프/.git`은 gitdir 포인터 파일).
   - 원격은 GitHub private `qwertyyuiop1234/graduate-project`이고, 협업자는 2인이다.
 - iCloud 동기화 제외: 덱 원본, 가상환경, 모델 캐시처럼 크거나 자주 바뀌는 폴더는 이름 끝에 `.nosync`를 붙인다. 예: `prototype/data.nosync/`, uv 환경 `UV_PROJECT_ENVIRONMENT=.venv.nosync`. 이 이름들은 `.gitignore`에 넣는다.
-- 설치 (DB 계층): `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv sync`
-- 가상 학회 DB: `UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab_db.seed data.nosync/conflab.db`
-- 개발 서버: 없음 (프로토타입 단계에서는 HTTP 서버를 만들지 않는다, 2026-11-04)
-- 테스트: `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run pytest -q`
+- 1단계 프로토타입 (`prototype/`, Python, uv). 자세한 순서는 `prototype/README.md`.
+  - 설치: `cd prototype && make setup` (`brew install uv tesseract` 먼저)
+  - 테스트: `make test`
+  - 수집·추출: `make collect-dry` → `make collect` → `make extract`
+  - `make` 없이 실행할 때는 `export UV_PROJECT_ENVIRONMENT=.venv.nosync`를 먼저 한다.
+- DB 계층·프로토타입 API (`backend/`, Python, uv). 자세한 내용은 `backend/README.md`.
+  - 설치: `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv sync`
+  - 가상 학회 DB: `UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab_db.seed data.nosync/conflab.db`
+  - 개발 서버 (목업 v3 ↔ DB): `UV_PROJECT_ENVIRONMENT=.venv.nosync uv run uvicorn conflab_api.app:app --reload --port 8000`
+  - 테스트: `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run pytest -q`
+- 웹 본 구현 (React, 2단계): `TBD`
 - 린트/포맷: `TBD`
 
 ---
