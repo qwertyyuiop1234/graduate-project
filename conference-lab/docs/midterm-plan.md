@@ -228,7 +228,7 @@ LLM 판정은 보조로만 쓴다(F13). 쓸 때는 다른 계열 모델로 좌�
 | 그림 슬라이드 정보 손실 | T3 등급, 추출 실패 표시. 실측한 공개 덱 5개(152장)에서 15단어 미만 슬라이드는 7.9%였다 [보고서] |
 | 모델·UI 버전 변화 | 모델 ID, 호출 날짜, temperature 기록 |
 | Gemini 무료 구간: 데이터가 제품 개선에 쓰이고 사람이 열람 가능 | 프로필 제공자 사전 동의(`profile-consent.md`), 미발표 아이디어는 일반화해서 받기, 공개 덱 + 테스트 프로필로 먼저 개발 |
-| Gemini 무료 구간: 요청 한도 | 생성 약 290회 + 검증 호출을 며칠에 나눠 실행, 결과 캐시, 모델 고정 |
+| Gemini 무료 구간: 요청 한도 | 생성 약 290회 + 검증 호출을 며칠에 나눠 실행, 결과 캐시, 모델 고정. 2026-11-11: `gemini-3.8-flash` 무료 한도가 하루 20회라 유료 구간으로 바꿈 (`profile-consent.md`) |
 | 저작권 | 로컬 보관, git에 원본 올리지 않음, 짧은 인용 + 출처, 학습에 쓰지 않음, 가능하면 저자에게 이용 문의 (D 보고서 §4에 메일 예시) |
 | 라이선스 | PyMuPDF는 AGPL. 공개 저장소면 문제없지만 나중에 상용화하려면 pypdfium2 등을 검토 |
 
@@ -237,12 +237,12 @@ LLM 판정은 보조로만 쓴다(F13). 쓸 때는 다른 계열 모델로 좌�
 ## 7. 결정 필요
 
 - [~] 중간보고 날짜: 3–4주 후로 확인됨 (4절 계획 규모 유지). 정확한 날짜 미정
-- [x] 생성 LLM: Gemini API 무료 구간. 데이터 규칙과 한도 대응은 AGENTS §11, prototype-spec §2
-- [ ] 판정용 다른 계열 모델: 3주차 전까지 (Claude·GPT 키 또는 로컬 오픈 모델)
+- [x] 생성 LLM: `gemini-3.8-flash` (모델 2026-11-10 결정). Gemini API 무료 구간으로 시작해 2026-11-11 유료 구간으로 바꿈. 데이터 규칙과 한도 대응은 AGENTS §11, prototype-spec §2
+- [~] 판정용 다른 계열 모델: Claude 판정 코드 준비 (`prototype/conflab/judge.py`). 키·최종 결정 대기
 - [~] 프로필 제공자: 5–8명 가능. `profile-consent.md` 안내문 발송, 동의 수집은 아직
 - [x] 저장소: `졸프/` + `~/dev/graduate-project.git` + GitHub private `qwertyyuiop1234/graduate-project`
 - [ ] 역할 분담 (4절 표의 두 담당)
-- [ ] worked example 덱: CacheSlide(권장) / EPIC / KVLink
+- [~] worked example 덱: CacheSlide 기본값으로 구현 (`worked-example`, `export-demo` 기본 덱). 바꾸려면 `--deck`
 - [x] 3절 변경안을 AGENTS.md·prototype-spec.md에 반영 (2026-11-02)
 
 ---
