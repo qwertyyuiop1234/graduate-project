@@ -158,7 +158,7 @@ def cmd_labels_summary(args) -> int:
 
     tables = []
     for path in args.files:
-        with open(path, encoding="utf-8", newline="") as f:
+        with open(path, encoding="utf-8-sig", newline="") as f:  # 엑셀로 다시 저장하면 BOM이 붙는다
             tables.append({r["slide_id"]: r["label"] for r in csv.DictReader(f)})
     for path, labels in zip(args.files, tables):
         n = len(labels)
@@ -171,6 +171,292 @@ def cmd_labels_summary(args) -> int:
         common = sorted(set(tables[0]) & set(tables[1]))
         kappa = cohen_kappa([tables[0][i] for i in common], [tables[1][i] for i in common])
         print(f"Cohen's kappa on {len(common)} common slides: {kappa if kappa is None else round(kappa, 3)}")
+    return 0
+
+
+def _load_profiles_or_fail(given: list[Path] | None):
+    from .profiles import load_profiles
+
+    profile_paths = given or paths.default_profile_paths()
+    if not profile_paths:
+        print(f"no profiles: put JSON files in {paths.PROFILE_DIR} or keep {paths.TEST_PROFILE}", file=sys.stderr)
+        return None
+    return load_profiles(profile_paths)
+
+
+def _versions() -> dict:
+    import importlib.metadata as md
+
+    out = {}
+    for pkg in ("torch", "transformers", "bm25s", "PyStemmer", "numpy"):
+        try:
+            out[pkg] = md.version(pkg)
+        except md.PackageNotFoundError:
+            out[pkg] = None
+    return out
+
+
+def _sha256(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else "missing"
+
+
+def cmd_search(args) -> int:
+    import datetime
+    import hashlib
+    import time
+
+    from .collect import load_decks
+    from .corpus import abstract_units, slide_units
+    from .encoders import BgeM3, EmbeddingCache, Reranker, text_key
+    from .extract import load_slides
+    from .profiles import attach_generated, build_queries, can_commit, kw_has_hangul
+    from .retrieve import RRF_K, SYSTEMS, build_index, replace_runs, search, talk_ranking
+
+    if args.depth < 1 or args.rerank_n < 1:
+        print("--depth and --rerank-n must be >= 1", file=sys.stderr)
+        return 2
+    # 일부 프로필만 돌리면서 기본 출력 파일을 덮어쓰면 다른 프로필의 결과가 사라진다
+    if args.with_vlm and (args.out == paths.RETRIEVAL_RUNS or args.local_out == paths.LOCAL_RUNS):
+        print("with --with-vlm, pass --out and --local-out (a separate variant run; keep the default runs as the baseline)",
+              file=sys.stderr)
+        return 2
+    if args.profiles and (args.out == paths.RETRIEVAL_RUNS or args.local_out == paths.LOCAL_RUNS):
+        print("with --profiles, also pass --out and --local-out (default run files hold every profile)", file=sys.stderr)
+        return 2
+    profiles = _load_profiles_or_fail(args.profiles)
+    if profiles is None:
+        return 2
+    decks = load_decks(args.decks)
+    titles = {d.deck_id: d.title for d in decks}
+    roles = {d.deck_id: d.role for d in decks}
+    all_slides = load_slides(args.extracted)
+    slides = [s for s in all_slides if s["deck_id"] in titles]  # decks.tsv에 있는 덱만
+    extra = sorted({s["deck_id"] for s in all_slides} - set(titles))
+    if extra:
+        print(f"note: skipping extracted decks not in {args.decks.name}: {extra}")
+    vlm = None
+    if args.with_vlm:
+        from .corpus import load_vlm
+
+        vlm = load_vlm(args.extracted, sorted(titles))
+        print(f"with-vlm: {len(vlm)} slide descriptions (T3) added to retrieval text")
+    s_units = slide_units(slides, titles, context=args.context, vlm=vlm)
+    a_units = abstract_units([d.deck_id for d in decks], titles, args.abstracts)
+    if not s_units:
+        print("no usable slides (run collect and extract first)", file=sys.stderr)
+        return 2
+    if not a_units:
+        print(f"warning: no abstracts in {args.abstracts}; talk ranking uses slides only", file=sys.stderr)
+    merged = sum(len(u.members) for u in s_units)
+    print(f"units: {len(s_units)} slide units (from {merged} slides, near-dup runs merged), {len(a_units)} abstracts")
+
+    t0 = time.time()
+    encoder = BgeM3(device=args.device, max_length=args.max_length)
+    cache = EmbeddingCache(args.cache / encoder.model_id.replace("/", "__"), encoder)
+    s_index, new_s = build_index(s_units, cache)
+    a_index, new_a = build_index(a_units, cache) if a_units else (None, 0)
+    print(f"bge-m3 {encoder.revision[:12]} on {encoder.device}: encoded {new_s + new_a} new texts ({time.time() - t0:.1f}s)")
+    reranker = None if args.no_rerank else Reranker(device=args.device)
+    score = reranker.score if reranker else None
+    deck_of = {u.unit_id: u.deck_id for u in s_units + a_units}
+
+    rows = {True: [], False: []}  # can_commit → rows
+    qtypes_used: dict[bool, dict[str, list[str]]] = {True: {}, False: {}}
+    for p in profiles:
+        p = attach_generated(p, args.queries)
+        pid, commit = p["profile_id"], can_commit(p)
+        queries = build_queries(p)
+        qtypes_used[commit][pid] = list(queries)
+        if kw_has_hangul(queries):
+            print(f"warning: {pid} kw query has Hangul; set queries.kw to English keywords", file=sys.stderr)
+        if "llm" not in queries:
+            print(f"note: {pid} has no queries.llm (needs the LLM step) → llm query type skipped")
+        qdense, qsparse = encoder.encode(list(queries.values()))
+        for (qtype, q), qd, qs in zip(queries.items(), qdense, qsparse, strict=True):
+            sr = search(s_index, q, qd, qs, depth=args.depth, reranker=score, rerank_n=args.rerank_n)
+            ar = (search(a_index, q, qd, qs, depth=len(a_units), reranker=score, rerank_n=len(a_units))
+                  if a_index else {system: [] for system in sr})
+            for system in sr:
+                rows[commit].append(("slide", system, qtype, pid, sr[system]))
+                rows[commit].append(("abstract", system, qtype, pid, ar[system]))
+                rows[commit].append(("talk", system, qtype, pid, talk_ranking(sr[system], ar[system], deck_of)))
+
+    fingerprint = hashlib.sha256("\n".join(f"{u.unit_id}\t{text_key(u.text)}" for u in s_units + a_units).encode()).hexdigest()
+    meta_base = {
+        "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "systems": [s for s in SYSTEMS if reranker or not s.endswith("+rerank")],
+        "params": {"depth": args.depth, "rrf_k": RRF_K, "rerank_n": args.rerank_n, "context": args.context,
+                   "with_vlm": bool(args.with_vlm),
+                   "bm25": "bm25s lucene k1=1.5 b=0.75, english stopwords, snowball english stemmer",
+                   "fusion": "RRF over full rankings, then cut to depth",
+                   "rerank": f"top-{args.rerank_n} of rrf_all reranked, rest in rrf_all order",
+                   "talk": "RRF(best slide rank per deck, abstract rank)"},
+        "encoder": {"model": encoder.model_id, "revision": encoder.revision, "max_length": encoder.max_length, "device": encoder.device},
+        "reranker": None if reranker is None else {"model": reranker.model_id, "revision": reranker.revision, "max_length": reranker.max_length},
+        "corpus": {"slide_units": len(s_units), "slides_in_units": merged, "abstract_units": len(a_units), "fingerprint": fingerprint},
+        "versions": _versions(),
+        "seconds": round(time.time() - t0, 1),
+    }
+    # 두 파일 모두 이번 실행으로 바꾼다 (해당 프로필이 없으면 지난 결과를 지운다)
+    for commit, out in ((True, args.out), (False, args.local_out)):
+        n = replace_runs(out, rows[commit], {**meta_base, "profiles": qtypes_used[commit]})
+        if n:
+            print(f"{n} rows → {out}{'' if commit else ' (local: no commit consent)'}")
+        else:
+            print(f"no rows for {out.name} (old file removed if any)")
+
+    # 함정 발표(role=trap)가 발표 순위에서 어디에 오는지. 함정은 KV cache 테스트 프로필(p00) 기준으로 고른 것이다.
+    traps = sorted(d for d, r in roles.items() if r == "trap")
+    print(f"\ntrap talk ranks (of {len(decks)} talks; traps chosen for the KV-cache test profile): {', '.join(traps)}")
+    for kind, system, qtype, pid, ranked in rows[True] + rows[False]:
+        if kind != "talk":
+            continue
+        order = [d for d, _ in ranked]
+        ranks = [order.index(t) + 1 if t in order else None for t in traps]
+        print(f"  {pid:6s} {qtype:4s} {system:16s} {ranks}")
+    return 0
+
+
+def cmd_pool(args) -> int:
+    from .collect import load_decks
+    from .corpus import slide_units
+    from .extract import load_slides
+    from .profiles import can_commit
+    from .relevance import build_relevance_html, make_pool, write_pool
+    from .retrieve import read_runs
+
+    if args.profiles and (args.out == paths.RELEVANCE_POOL or args.local_out == paths.LOCAL_POOL):
+        print("with --profiles, also pass --out and --local-out (default pool files hold every profile)", file=sys.stderr)
+        return 2
+    run_files = args.runs or paths.default_run_files()
+    runs = read_runs(*run_files)
+    if not runs:
+        print(f"no runs in {[str(p) for p in run_files]} (run search first)", file=sys.stderr)
+        return 2
+    profiles = _load_profiles_or_fail(args.profiles)
+    if profiles is None:
+        return 2
+    by_pid = {p["profile_id"]: p for p in profiles}
+    if args.profiles:  # 지정한 프로필만
+        runs = {k: v for k, v in runs.items() if k[3] in by_pid}
+    pool = make_pool(runs, "slide", depth=args.depth, seed=args.seed)
+    n_runs: dict[str, int] = {}
+    for kind, _s, _q, pid in runs:
+        if kind == "slide":
+            n_runs[pid] = n_runs.get(pid, 0) + 1
+    titles = {d.deck_id: d.title for d in load_decks(args.decks)}
+    slides = load_slides(args.extracted)
+    by_id = {s["slide_id"]: s for s in slides}
+    units = {u.unit_id: u for u in slide_units([s for s in slides if s["deck_id"] in titles], titles, context="none")}
+    # 먼저 모두 확인하고, 문제가 없을 때만 쓴다
+    for pid, ids in pool.items():
+        if pid not in by_pid:
+            print(f"{pid}: runs exist but no profile file found (pass --profiles)", file=sys.stderr)
+            return 2
+        missing = [i for i in ids if i not in units or i not in by_id]
+        if missing:
+            print(f"{pid}: {len(missing)} pooled ids not in current extraction (re-run search): {missing[:3]}", file=sys.stderr)
+            return 2
+    for pid in by_pid:
+        if pid not in pool:
+            print(f"note: {pid} has no runs yet (run search) → no pool")
+    runs_sha = _sha256(run_files[0]) if len(run_files) == 1 else ",".join(_sha256(p)[:16] for p in run_files)
+    for commit, out in ((True, args.out), (False, args.local_out)):
+        part = {pid: ids for pid, ids in pool.items() if can_commit(by_pid[pid]) == commit}
+        if part:
+            write_pool(out, part, args.depth, args.seed, n_runs, runs_sha)
+            print(f"pool → {out}{'' if commit else ' (local: no commit consent)'}")
+    for pid, ids in pool.items():
+        out = build_relevance_html(by_pid[pid], ids, by_id, {u: list(units[u].members) for u in ids}, titles,
+                                   {u: units[u].text for u in ids}, args.extracted, args.html_dir / f"relevance_{pid}.html")
+        print(f"{pid}: {len(ids)} slides pooled from {n_runs[pid]} runs → {out}")
+    return 0
+
+
+def cmd_show(args) -> int:
+    """검색 결과(ID·점수만 있는 TSV)를 슬라이드·발표 제목과 함께 보여 준다. 화면 출력만 하고 파일은 쓰지 않는다."""
+    from .collect import load_decks
+    from .extract import load_slides
+    from .retrieve import SYSTEMS, read_runs
+
+    runs = read_runs(*(args.runs or paths.default_run_files()))
+    runs = {k: v for k, v in runs.items() if k[0] == args.kind}
+    if not runs:
+        print(f"no {args.kind} runs (run search first)", file=sys.stderr)
+        return 2
+    pids = sorted({k[3] for k in runs})
+    pid = args.profile or pids[0]
+    if pid not in pids:
+        print(f"no runs for profile {pid}; have {pids}", file=sys.stderr)
+        return 2
+    decks = load_decks(args.decks)
+    titles = {d.deck_id: d.title for d in decks}
+    traps = {d.deck_id for d in decks if d.role == "trap"}
+    slide_titles = {s["slide_id"]: (s.get("title") or {}).get("text") or "" for s in load_slides(args.extracted)} if args.kind == "slide" else {}
+    present = {k[1] for k in runs if k[3] == pid}
+    systems = [s for s in (args.systems or (*SYSTEMS, "image_colsmol")) if s in present]
+    qtypes = [q for q in ("kw", "raw", "llm") if any(k[2] == q and k[3] == pid for k in runs)]
+    for qtype in ([args.qtype] if args.qtype else qtypes):
+        print(f"\n== profile {pid} · query {qtype} · {args.kind} top {args.top}")
+        for system in systems:
+            ranked = runs.get((args.kind, system, qtype, pid))
+            if not ranked:
+                continue
+            print(f"  [{system}]")
+            for r, (uid, score) in enumerate(ranked[: args.top], start=1):
+                if args.kind == "slide":
+                    label = slide_titles.get(uid, "")[:70]
+                else:
+                    deck = uid.split("/")[0]
+                    label = titles.get(deck, "")[:60] + ("  ← 함정" if deck in traps else "")
+                print(f"   {r:2d}. {uid:30s} {score:9.4f}  {label}")
+    return 0
+
+
+def cmd_retrieval_eval(args) -> int:
+    from .relevance import GRADES, METRICS, REL_MIN, evaluate, read_qrels
+    from .retrieve import read_runs
+    from .stats import cohen_kappa, weighted_kappa
+
+    run_files = args.runs or paths.default_run_files()
+    runs = read_runs(*run_files)
+    qrels, by_judge = read_qrels(args.files)
+    judges = sorted({a for j in by_judge.values() for a in j})
+    if len(judges) == 2:
+        both = [j for j in by_judge.values() if len(j) == 2]
+        a = [j[judges[0]] for j in both]
+        b = [j[judges[1]] for j in both]
+        k_exact = cohen_kappa(a, b)
+        k_bin = cohen_kappa([x >= REL_MIN for x in a], [x >= REL_MIN for x in b])
+        k_w = weighted_kappa(a, b, sorted(g for g, _, _ in GRADES))
+
+        def fmt(k):
+            return k if k is None else round(k, 3)
+
+        print(f"kappa on {len(both)} items ({judges[0]} vs {judges[1]}): exact={fmt(k_exact)} "
+              f"binary(>={REL_MIN})={fmt(k_bin)} quadratic-weighted={fmt(k_w)}")
+    elif len(judges) > 2:
+        print(f"note: {len(judges)} annotators; kappa is reported only for exactly two")
+    for (kind, system, qtype, pid), ranked in sorted(runs.items()):
+        if kind == "slide" and pid in qrels:
+            unjudged = [u for u, _ in ranked[:10] if u not in qrels[pid]]
+            if unjudged:
+                print(f"warning: {pid} {system} {qtype}: {len(unjudged)} of top-10 unjudged (counted as 0)", file=sys.stderr)
+    rows = evaluate(runs, qrels)
+    names = list(METRICS)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with open(args.out, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, delimiter="\t", lineterminator="\n")
+        w.writerow(["system", "qtype"] + names + [f"n_{m}" for m in names])
+        for r in rows:
+            w.writerow([r["system"], r["qtype"]] + ["" if r[m] is None else f"{r[m]:.4f}" for m in names] + [r[f"n_{m}"] for m in names])
+    print(f"{'system':16s} {'qtype':5s} " + " ".join(f"{m:>9s}" for m in names) + "  n")
+    for r in rows:
+        cells = " ".join(f"{'-' if r[m] is None else format(r[m], '.3f'):>9s}" for m in names)
+        print(f"{r['system']:16s} {r['qtype']:5s} {cells}  {r['n_ndcg@10']}")
+    print(f"→ {args.out}")
     return 0
 
 
@@ -225,6 +511,62 @@ def main(argv: list[str] | None = None) -> int:
     ls = sub.add_parser("labels-summary", help="라벨 CSV 집계 (Wilson 95%%), 두 파일이면 Cohen's kappa")
     ls.add_argument("files", type=Path, nargs="+")
     ls.set_defaults(func=cmd_labels_summary)
+
+    se = sub.add_parser("search", help="프로필 질의로 슬라이드·초록·발표 검색 (bm25, bge-m3, RRF, 리랭커) → 실행 결과 TSV")
+    se.add_argument("--profiles", type=Path, nargs="+", help="기본: eval/test_profile.json + eval/profiles/*.json")
+    se.add_argument("--decks", type=Path, default=paths.DECKS_TSV)
+    se.add_argument("--extracted", type=Path, default=paths.EXTRACTED_DIR)
+    se.add_argument("--abstracts", type=Path, default=paths.ABSTRACT_DIR)
+    se.add_argument("--cache", type=Path, default=paths.INDEX_DIR)
+    se.add_argument("--queries", type=Path, default=paths.QUERIES_DIR, help="llm-queries가 만든 영어 질의")
+    se.add_argument("--out", type=Path, default=paths.RETRIEVAL_RUNS, help="커밋 동의한 프로필의 결과 (커밋)")
+    se.add_argument("--local-out", type=Path, default=paths.LOCAL_RUNS, help="커밋 동의 없는 프로필의 결과 (로컬)")
+    se.add_argument("--context", choices=("none", "title"), default="none", help="슬라이드 텍스트 앞에 발표 제목을 붙일지")
+    se.add_argument("--with-vlm", action="store_true", help="그림 설명(T3, vlm 명령 결과)을 검색 텍스트에 덧붙이는 변형")
+    se.add_argument("--depth", type=int, default=50, help="질의마다 남길 슬라이드 수")
+    se.add_argument("--rerank-n", type=int, default=30, help="리랭커로 다시 정렬할 rrf_all 상위 개수")
+    se.add_argument("--no-rerank", action="store_true")
+    se.add_argument("--max-length", type=int, default=1024)
+    se.add_argument("--device", help="cpu | mps | cuda (기본: 자동)")
+    se.set_defaults(func=cmd_search)
+
+    po = sub.add_parser("pool", help="관련도 라벨 풀 (모든 실행의 상위 10개 합집합) + 프로필별 라벨링 HTML")
+    po.add_argument("--runs", type=Path, nargs="+", help="기본: 커밋용 + 로컬용 실행 결과")
+    po.add_argument("--profiles", type=Path, nargs="+")
+    po.add_argument("--decks", type=Path, default=paths.DECKS_TSV)
+    po.add_argument("--extracted", type=Path, default=paths.EXTRACTED_DIR)
+    po.add_argument("--depth", type=int, default=10)
+    po.add_argument("--seed", type=int, default=20261110)
+    po.add_argument("--out", type=Path, default=paths.RELEVANCE_POOL)
+    po.add_argument("--local-out", type=Path, default=paths.LOCAL_POOL)
+    po.add_argument("--html-dir", type=Path, default=paths.REPORT_DIR)
+    po.set_defaults(func=cmd_pool)
+
+    sh = sub.add_parser("show", help="검색 결과를 제목과 함께 보기 (화면 출력만)")
+    sh.add_argument("--profile", help="기본: 첫 프로필")
+    sh.add_argument("--qtype", choices=("kw", "raw", "llm"), help="기본: 모든 질의 유형")
+    sh.add_argument("--kind", choices=("slide", "talk", "abstract"), default="slide")
+    sh.add_argument("--systems", nargs="+", help="기본: 7개 전부")
+    sh.add_argument("--top", type=int, default=5)
+    sh.add_argument("--runs", type=Path, nargs="+")
+    sh.add_argument("--decks", type=Path, default=paths.DECKS_TSV)
+    sh.add_argument("--extracted", type=Path, default=paths.EXTRACTED_DIR)
+    sh.set_defaults(func=cmd_show)
+
+    re_ = sub.add_parser("retrieval-eval", help="관련도 라벨 CSV로 nDCG@5·10, Recall@10, MRR@10")
+    re_.add_argument("files", type=Path, nargs="+")
+    re_.add_argument("--runs", type=Path, nargs="+", help="기본: 커밋용 + 로컬용 실행 결과")
+    re_.add_argument("--out", type=Path, default=paths.RUNS_DIR / "retrieval_metrics.tsv")
+    re_.set_defaults(func=cmd_retrieval_eval)
+
+    from .cli_ai import add_b2_parsers, add_compare_parser, add_demo_parser, add_eval_parsers, add_parsers, add_stage3_parsers
+
+    add_parsers(sub)
+    add_eval_parsers(sub)
+    add_demo_parser(sub)
+    add_stage3_parsers(sub)
+    add_compare_parser(sub)
+    add_b2_parsers(sub)
 
     args = p.parse_args(argv)
     return args.func(args)

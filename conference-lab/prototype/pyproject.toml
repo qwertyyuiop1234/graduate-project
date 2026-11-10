@@ -4,12 +4,23 @@ version = "0.1.0"
 description = "Conference Lab 1단계 프로토타입: 덱 수집, 슬라이드 단위 추출, (이후) 검색·생성·근거 검증"
 requires-python = ">=3.11"
 dependencies = [
+    "bm25s>=0.3.16",
+    "numpy>=2.4.6",
     "pymupdf>=1.26,<2",  # 2.x는 onnxruntime 레이아웃 모델을 끌어온다. 필요하면 비교 변형으로 따로 시험
+    "pystemmer>=3.1.0",
     "python-pptx>=1.0",
+    "torch>=2.15.0",
+    "transformers>=5.22.2",
 ]
 
 [dependency-groups]
+compare = [
+    "docling>=2.150.0",
+]
 dev = ["pytest>=8"]
+judge = [
+    "anthropic>=2.7.0",
+]
 
 [tool.uv]
 # 스크립트 모음이라 패키지로 설치하지 않는다. `python -m conflab ...`로 실행한다.

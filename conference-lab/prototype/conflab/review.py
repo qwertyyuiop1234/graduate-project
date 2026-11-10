@@ -1,6 +1,7 @@
 """추출 품질 라벨링용 로컬 HTML (슬라이드 PNG와 추출 텍스트를 나란히).
 
-- 라벨은 브라우저 localStorage에 임시 저장하고, CSV로 내보낸다.
+- 라벨은 브라우저 localStorage에 판정자 이름별로 임시 저장하고, CSV로 내보낸다.
+  이름을 넣어야 입력할 수 있고, 마지막 이름은 브라우저에 기억한다 (새로고침해도 라벨이 갈라지지 않게).
   라벨 CSV(slide_id, label, note)는 eval/labels/에 커밋한다. 그래서 메모 칸에는 문제 유형만 적고
   슬라이드 문장은 옮기지 않는다 (화면에도 안내).
 - 손 전사는 슬라이드 내용 그대로라 커밋하지 않는다. JSONL로 따로 내보내 data.nosync/에 둔다.
@@ -10,7 +11,6 @@
 from __future__ import annotations
 
 import html
-import json
 import os
 from pathlib import Path
 
@@ -43,18 +43,28 @@ details.guide { margin-bottom:16px; color:var(--muted); }
 .note { width:100%; font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
 textarea { width:100%; min-height:120px; font:13px/1.45 ui-monospace, Menlo, monospace; padding:6px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
 .done { outline:2px solid var(--accent); outline-offset:-2px; }
+.status { color:var(--warn); font-size:13px; }
 """
 
 _JS = r"""
 (function () {
   const PREFIX = "conflab-extraction-labels:v1:";
+  const LAST = "conflab-last-annotator";
   const who = document.getElementById("annotator");
   const progress = document.getElementById("progress");
+  const status = document.getElementById("status");
   const cards = Array.from(document.querySelectorAll(".card"));
   let state = {};
-  function key() { return PREFIX + (who.value.trim() || "anon"); }
+  function name() { return who.value.trim(); }
+  function named() { return name() !== "" && name().toLowerCase() !== "anon"; }
+  function key() { return PREFIX + name(); }
+  function lock() {
+    cards.forEach(function (c) { c.querySelectorAll("input, textarea").forEach(function (e) { e.disabled = !named(); }); });
+    status.textContent = named() ? "" : "판정자 이름을 먼저 입력하세요 (이름별로 따로 저장됩니다)";
+  }
   function load() {
-    try { state = JSON.parse(localStorage.getItem(key()) || "{}"); } catch (e) { state = {}; }
+    state = {};
+    if (named()) { try { state = JSON.parse(localStorage.getItem(key()) || "{}"); } catch (e) { state = {}; } }
     cards.forEach(function (c) {
       const id = c.dataset.slide, s = state[id] || {};
       c.querySelectorAll("input[type=radio]").forEach(function (r) { r.checked = (r.value === s.label); });
@@ -62,9 +72,14 @@ _JS = r"""
       c.querySelector("textarea").value = s.transcript || "";
       c.classList.toggle("done", !!s.label);
     });
+    lock();
     count();
   }
-  function save() { try { localStorage.setItem(key(), JSON.stringify(state)); } catch (e) {} count(); }
+  function save() {
+    try { localStorage.setItem(key(), JSON.stringify(state)); }
+    catch (e) { status.textContent = "브라우저에 저장하지 못했습니다. 페이지를 닫기 전에 CSV를 저장하세요"; }
+    count();
+  }
   function count() {
     const n = cards.filter(function (c) { return (state[c.dataset.slide] || {}).label; }).length;
     progress.textContent = n + " / " + cards.length + " 라벨";
@@ -72,6 +87,7 @@ _JS = r"""
   cards.forEach(function (c) {
     const id = c.dataset.slide;
     function upd(field, value) {
+      if (!named()) { lock(); return; }
       state[id] = Object.assign({}, state[id] || {}, { [field]: value, at: new Date().toISOString() });
       c.classList.toggle("done", !!state[id].label);
       save();
@@ -80,7 +96,8 @@ _JS = r"""
     c.querySelector(".note").addEventListener("input", function (e) { upd("note", e.target.value); });
     c.querySelector("textarea").addEventListener("input", function (e) { upd("transcript", e.target.value); });
   });
-  who.addEventListener("change", load);
+  try { who.value = localStorage.getItem(LAST) || ""; } catch (e) {}
+  who.addEventListener("change", function () { try { localStorage.setItem(LAST, name()); } catch (e) {} load(); });
   function download(name, text, type) {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: type }));
@@ -88,13 +105,15 @@ _JS = r"""
   }
   function csvCell(v) { v = String(v == null ? "" : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
   document.getElementById("export-labels").addEventListener("click", function () {
-    const name = who.value.trim() || "anon";
+    if (!named()) { lock(); who.focus(); return; }
+    const name = who.value.trim();
     const rows = [["slide_id", "label", "note", "annotator", "labeled_at"]];
     cards.forEach(function (c) { const s = state[c.dataset.slide]; if (s && s.label) rows.push([c.dataset.slide, s.label, s.note || "", name, s.at || ""]); });
     download("extraction_labels_" + name + ".csv", rows.map(function (r) { return r.map(csvCell).join(","); }).join("\n") + "\n", "text/csv");
   });
   document.getElementById("export-transcripts").addEventListener("click", function () {
-    const name = who.value.trim() || "anon";
+    if (!named()) { lock(); who.focus(); return; }
+    const name = who.value.trim();
     const lines = [];
     cards.forEach(function (c) { const s = state[c.dataset.slide]; if (s && s.transcript && s.transcript.trim()) lines.push(JSON.stringify({ slide_id: c.dataset.slide, annotator: name, text: s.transcript })); });
     download("extraction_transcripts_" + name + ".jsonl", lines.join("\n") + (lines.length ? "\n" : ""), "application/x-ndjson");
@@ -149,7 +168,7 @@ def build_review(slides: list[dict], extracted_dir: Path, out_path: Path, title:
 <title>{html.escape(title)}</title><style>{_CSS}</style></head>
 <body><header><h1>{html.escape(title)}</h1>
 <label>판정자 <input id="annotator" placeholder="이름"></label><span id="progress"></span>
-<button id="export-labels">라벨 CSV 저장</button><button id="export-transcripts">전사 JSONL 저장</button></header>
+<button id="export-labels">라벨 CSV 저장</button><button id="export-transcripts">전사 JSONL 저장</button><span id="status" class="status"></span></header>
 <main><details class="guide"><summary>판정 기준 (슬라이드 {len(slides)}장, 시스템 정보 없이 화면과 추출 텍스트만 비교)</summary><ul>{guide}</ul>
 <p>라벨 CSV는 <code>eval/labels/</code>에 커밋합니다. 그래서 메모에는 문제 유형만 적고 슬라이드 문장은 옮기지 않습니다. 전사 JSONL은 슬라이드 내용이라 <code>prototype/data.nosync/labels/</code>에만 둡니다.</p></details>
 {''.join(cards)}</main><script>{_JS}</script></body></html>

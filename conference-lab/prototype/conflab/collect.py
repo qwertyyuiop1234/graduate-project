@@ -61,6 +61,11 @@ class DeckSource:
     title: str
     slides_url: str
     abstract_url: str
+    # AI 처리 허용 (AGENTS §4.1·4.2). 열이 없거나 비어 있으면 not_allowed: LLM으로 보내지 않는다.
+    ai_processing: str = "not_allowed"
+
+
+AI_PROCESSING = ("allowed", "not_allowed")
 
 
 def load_decks(path: Path) -> list[DeckSource]:
@@ -80,11 +85,14 @@ def load_decks(path: Path) -> list[DeckSource]:
             title=row["title"].strip(),
             slides_url=row["slides_url"].strip(),
             abstract_url=row.get("abstract_url", "").strip(),
+            ai_processing=(row.get("ai_processing") or "not_allowed").strip(),
         )
         if deck.deck_id in seen:
             raise ValueError(f"duplicate deck_id: {deck.deck_id}")
         if deck.fetch not in ("auto", "manual"):
             raise ValueError(f"{deck.deck_id}: fetch must be auto|manual, got {deck.fetch!r}")
+        if deck.ai_processing not in AI_PROCESSING:
+            raise ValueError(f"{deck.deck_id}: ai_processing must be allowed|not_allowed, got {deck.ai_processing!r}")
         if deck.role not in ("candidate", "trap"):
             raise ValueError(f"{deck.deck_id}: role must be candidate|trap, got {deck.role!r}")
         if deck.fetch == "auto" and is_blocked(deck.slides_url):
