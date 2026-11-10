@@ -67,6 +67,22 @@ uv run uvicorn conflab_api.app:app --reload --port 8000           # http://local
 - **자료 기반 요약과 추천(◎, 추천 이유)** 은 아직 테이블이 없어서 HTML 안에 고정돼 있다.
 - 슬라이드 이미지는 없다. 슬라이드 텍스트(`slide_part`)로 화면을 그린다.
 
+## 실제 공개 발표 데모 (중간보고)
+
+가상 학회 안에 실제 공개 발표 1건과 prototype 파이프라인의 실제 결과(검증 포함)를 넣는다. 나머지는 계속 가상이다.
+
+```bash
+# 1. prototype에서 데모 묶음 만들기 (analyze + verify를 먼저 돌려야 함)
+cd ../prototype && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab export-demo
+# 2. DB에 넣기 (seed 다음에, 다시 돌리면 바꿔 넣음)
+cd ../backend && uv run python -m conflab_api.real_demo data.nosync/conflab.db data.nosync/real_demo_pack.json
+```
+
+- 105호 "실제 자료 데모" 세션(11:00–11:20)에 발표가 생긴다. `talk.demo_label`이 있어서 화면에 "(가상)" 대신 "실제 공개 발표자료 · 실제 파이프라인 결과"가 붙는다 (마이그레이션 `002_real_demo.sql`).
+- 슬라이드는 실제 PNG를 보여 준다 (`GET /api/slides/{id}/image`, 열람 권한 확인, `prototype/data.nosync/extracted` 아래 파일만, `CONFLAB_IMAGE_ROOT`로 바꿈).
+- "내 연구와 연결해 보기"는 미리 만든 결과(`prepared_analysis`)를 AI 게이트(`material.ai_usable_slides`)를 거쳐 저장한다. 추출 실패 슬라이드만 인용한 사실은 빠진다. 결과를 만든 프로필과 지금 프로필이 다르면 그 사실을 "근거 부족" 항목으로 알린다. 노트는 쓰지 않은 결과라 기록은 "노트 제외"로 남는다.
+- 데모 묶음에는 덱 텍스트가 들어 있어 `data.nosync/`에만 둔다 (커밋하지 않음).
+
 ## 사용법
 
 ```python
