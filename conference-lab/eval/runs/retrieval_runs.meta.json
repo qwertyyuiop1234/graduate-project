@@ -1,0 +1,55 @@
+{
+  "created_at": "2026-11-10T15:26:54+00:00",
+  "systems": [
+    "bm25",
+    "dense",
+    "sparse",
+    "rrf_dense_bm25",
+    "rrf_dense_sparse",
+    "rrf_all",
+    "rrf_all+rerank"
+  ],
+  "params": {
+    "depth": 50,
+    "rrf_k": 60,
+    "rerank_n": 30,
+    "context": "none",
+    "with_vlm": false,
+    "bm25": "bm25s lucene k1=1.5 b=0.75, english stopwords, snowball english stemmer",
+    "fusion": "RRF over full rankings, then cut to depth",
+    "rerank": "top-30 of rrf_all reranked, rest in rrf_all order",
+    "talk": "RRF(best slide rank per deck, abstract rank)"
+  },
+  "encoder": {
+    "model": "BAAI/bge-m3",
+    "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+    "max_length": 1024,
+    "device": "mps"
+  },
+  "reranker": {
+    "model": "BAAI/bge-reranker-v2-m3",
+    "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+    "max_length": 512
+  },
+  "corpus": {
+    "slide_units": 466,
+    "slides_in_units": 488,
+    "abstract_units": 20,
+    "fingerprint": "4cf883eb8ccd2822e5532215129b9477594b533b6f636773c62dab9b2a3dc2e2"
+  },
+  "versions": {
+    "torch": "2.15.0",
+    "transformers": "5.22.2",
+    "bm25s": "0.3.16",
+    "PyStemmer": "3.1.0",
+    "numpy": "2.5.4"
+  },
+  "seconds": 73.5,
+  "profiles": {
+    "p00": [
+      "kw",
+      "raw",
+      "llm"
+    ]
+  }
+}
