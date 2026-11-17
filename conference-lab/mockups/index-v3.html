@@ -275,6 +275,9 @@
   .viewer { padding: 14px; position: sticky; top: 112px; }
   .slide { aspect-ratio: 16 / 9; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6% 7%; display: flex; flex-direction: column; position: relative; overflow: hidden; transition: box-shadow .3s; }
   .slide.flash { box-shadow: 0 0 0 4px var(--fact-line); }
+  .slide.img-slide { padding: 0; }
+  .slide.img-slide img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+  .real-tag { font-weight: 600; color: var(--fact, #15803d); }
   .slide .no { position: absolute; right: 12px; bottom: 10px; font-size: 12px; color: var(--faint); }
   .slide h4 { font-size: clamp(14px, 2.1vw, 22px); letter-spacing: -0.01em; margin-bottom: 4%; }
   .slide ul { padding-left: 1.2em; display: flex; flex-direction: column; gap: 3%; font-size: clamp(12px, 1.35vw, 15px); line-height: 1.45; color: #3f3f46; }
@@ -499,6 +502,8 @@ const RECS_MAP = Object.fromEntries(RECS);
 const toMin = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 const fmt = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// 실제 공개 발표(demo_label)는 "(가상)" 대신 실제 자료 표시를 붙인다 (AGENTS §11)
+const who = t => t.demoLabel ? `${esc(t.speaker)} · <b class="real-tag">${esc(t.demoLabel)}</b>` : `${esc(t.speaker)} (가상)`;
 const SEL_HHMM = ts => ts.slice(11, 16);
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const mdw = d => { const x = new Date(d + 'T00:00'); return `${x.getMonth() + 1}.${String(x.getDate()).padStart(2, '0')} (${DOW[x.getDay()]})`; };
@@ -521,7 +526,7 @@ async function loadConference() {
         TALKS[id] = { id, dbId: t.id, title: t.title, desc: t.subtitle || '', room: r.code, session: s.name,
           start: toMin(SEL_HHMM(t.starts_at)), end: toMin(SEL_HHMM(t.ends_at)),
           speaker: (t.speaker_name || '').replace(/ \(가상\)$/, ''), abstract: t.abstract || '',
-          noMaterial: !!t.no_material, aiAllowed: t.ai_allowed !== false, summary: SUMMARY[id] };
+          noMaterial: !!t.no_material, aiAllowed: t.ai_allowed !== false, summary: SUMMARY[id], demoLabel: t.demo_label || '' };
         BY_DB[t.id] = id;
         return id;
       });
@@ -539,6 +544,7 @@ async function loadConference() {
 // DB 슬라이드 텍스트("제목 · 항목 / 항목")를 뷰어용 구조로 되돌린다
 const CHART_RE = /^[^:,]+: [\d.]+(, [^:,]+: [\d.]+)+$/;
 function parseSlide(s, n) {
+  if (s.image_url) return { id: s.id, kind: 'image', img: s.image_url, failed: !!s.failed, raw: s.failed ? '' : s.text, t: '', b: [] };
   if (s.failed) return { id: s.id, t: '(텍스트 없음)', b: [], failed: true, raw: '' };
   const parts = s.text.split(' · ');
   const base = { id: s.id, raw: s.text };
@@ -556,7 +562,7 @@ const localTime = ts => new Date(ts.replace(' ', 'T') + 'Z').toLocaleTimeString(
 function toResult(a) {
   if (!a) return null;
   a.items.forEach(i => { if (i.feedback) ui.fb[i.id] = FB_CODE[i.feedback]; });
-  return { id: a.id, at: localTime(a.created_at), notes: a.included_notes, model: a.model_id, items: a.items,
+  return { id: a.id, at: localTime(a.created_at), notes: a.included_notes, model: a.model_id, items: a.items, notice: a.notice || null,
     facts: a.items.filter(i => i.kind === 'fact'),
     sugs: a.items.filter(i => i.kind !== 'fact' && i.evidence_status !== 'insufficient'),
     gaps: a.items.filter(i => i.kind !== 'fact' && i.evidence_status === 'insufficient') };
@@ -566,7 +572,7 @@ async function loadTalk(id) {
   const d = await API('GET', `/api/talks/${t.dbId}`);
   t.access = d.access;
   t.slides = d.access === 'ok' && d.slides.length ? d.slides.map((s, i) => parseSlide(s, i + 1)) : null;
-  t.notes = d.notes; t.memo = d.memo; t.picks = d.saved_items; t.result = toResult(d.analysis);
+  t.notes = d.notes; t.memo = d.memo; t.picks = d.saved_items; t.result = toResult(d.analysis); t.demoSummary = d.summary || null;
   t.loaded = true;
 }
 
@@ -830,7 +836,7 @@ function Home() {
       </section>
 
       <section class="card">
-        <div class="card-h"><h2>지금 진행 중</h2><span class="sub">${fmt(NOW)} · 4개 발표장</span></div>
+        <div class="card-h"><h2>지금 진행 중</h2><span class="sub">${fmt(NOW)} · ${ROOMS.length}개 발표장</span></div>
         <div class="card-b">${live.map(row).join('')}</div>
       </section>
     </div>
@@ -896,7 +902,7 @@ function Room(rid) {
       items.push({ at: t.start, html: `
         <div class="row talk ${isLive(t) ? 'live' : ''} ${isPast(t) ? 'past' : ''}" data-go="${id}" data-q="${esc((t.title + ' ' + t.desc).toLowerCase())}" role="link" tabindex="0">
           <div class="t">${fmt(t.start)}</div>
-          <div class="main"><div class="ttl">${t.title}</div><div class="desc">${t.desc} · ${t.speaker} (가상)${RECS_MAP[id] ? ' · <i class="mk">◎ 관련</i>' : ''}</div>
+          <div class="main"><div class="ttl">${t.title}</div><div class="desc">${t.desc} · ${who(t)}${RECS_MAP[id] ? ' · <i class="mk">◎ 관련</i>' : ''}</div>
             ${tags ? `<div class="tags">${tags}</div>` : ''}</div>
           ${starBtn(id)}
         </div>` }); });
@@ -940,7 +946,7 @@ function Schedule() {
   const sRow = (t, inGroup) => { const tags = statusPill(t, inGroup) + aiMark(t); return `
     <div class="row talk ${isLive(t) ? 'live' : ''} ${isPast(t) ? 'past' : ''}" data-go="${t.id}" role="link" tabindex="0">
       <div class="t">${fmt(t.start)}</div>
-      <div class="main"><div class="ttl">${t.title}</div><div class="desc">${roomMark(t.room)} · ${t.session} 세션 · ${t.speaker} (가상)</div>${tags ? `<div class="tags">${tags}</div>` : ''}</div>
+      <div class="main"><div class="ttl">${t.title}</div><div class="desc">${roomMark(t.room)} · ${t.session} 세션 · ${who(t)}</div>${tags ? `<div class="tags">${tags}</div>` : ''}</div>
       <div class="acts">${inGroup ? `<button class="btn sm" data-mat="${t.id}">자료만 저장</button>` : ''}<button class="x-btn" data-more="${t.id}" aria-label="일정 옵션" title="자료만 저장 · 빼기">${ICO.more}</button></div>
     </div>`; };
   const items = [
@@ -962,6 +968,7 @@ function renderSlide(t, n, inSheet) {
   const s = t.slides[n - 1];
   const idAttr = inSheet ? '' : 'id="slide"';
   const fail = s.failed ? '<div class="fail-badge">텍스트 추출 실패 · 요약·분석 근거로 쓰지 않음</div>' : '';
+  if (s.kind === 'image') return `<div class="slide img-slide" ${idAttr}>${fail}<img src="${esc(s.img)}" alt="슬라이드 ${n}" loading="lazy"><span class="no">${n}</span></div>`;
   if (s.kind === 'title') return `<div class="slide title-slide" ${idAttr}>${fail}<h4>${s.t}</h4><p>${s.sub}</p><span class="no">${n}</span></div>`;
   if (s.kind === 'chart') { const max = Math.max(...s.bars.map(b => b[1]));
     return `<div class="slide" ${idAttr}>${fail}<h4>${s.t}</h4><div class="chart">${s.bars.map(([l, v, h]) => `<div class="${h ? 'hl' : ''}" style="height:${v / max * 80}%"><em>${v}</em><span>${l}</span></div>`).join('')}</div><div class="chart-cap">${s.cap}</div><span class="no">${n}</span></div>`; }
@@ -1010,7 +1017,7 @@ function Talk(id) {
     <div class="crumbs"><a href="#/c/${CONF.id}/timetable">시간표</a> › <a href="#/c/${CONF.id}/room/${t.room}">${t.room}호</a> › <span>${t.session} 세션</span></div>
     <div class="talk-head">
       <div style="flex:1;min-width:0"><h1>${t.title}</h1>
-        <div class="meta"><span>${t.speaker} (가상) · ${fmt(t.start)}–${fmt(t.end)} · 1층 ${t.room}호</span>${statusPill(t)}${aiMark(t)}<button class="btn sm ghost" id="absBtn">초록 보기</button></div></div>
+        <div class="meta"><span>${who(t)} · ${fmt(t.start)}–${fmt(t.end)} · 1층 ${t.room}호</span>${statusPill(t)}${aiMark(t)}<button class="btn sm ghost" id="absBtn">초록 보기</button></div></div>
       ${starBtn(id)}
     </div>
     <div class="abstract" id="abs" hidden>${t.abstract}</div>
@@ -1079,6 +1086,9 @@ function Talk(id) {
   if (tab === 'sum') {
     if (t.noMaterial) pbody.innerHTML = `<div class="info">발표자료가 공개되지 않아 초록만 있음. 자료 기반 요약을 만들 수 없음.</div>`;
     else if (t.aiAllowed === false) pbody.innerHTML = `<div class="info block">발표자가 이 자료의 <b>AI 처리를 허용하지 않음</b>. 열람만 가능하며 요약·분석에 쓰지 않고 외부 LLM으로 보내지 않음.</div>`;
+    else if (t.demoLabel && t.demoSummary) pbody.innerHTML = `<div class="info">${esc(t.demoSummary.note)} · ${esc(t.demoSummary.model_id)}</div>
+        ${t.demoSummary.sentences.map(x => `<div class="sum-item">${esc(x.text)}${x.evidence_status === 'verified' ? citeSum(x.pages.filter(n => !failed.has(n))) : ' <span class="hint">· 근거 부족</span>'}</div>`).join('')}`;
+    else if (t.demoLabel) pbody.innerHTML = `<div class="info">실제 공개 발표자료 데모: 자료 기반 요약은 아직 만들지 않음. 이 발표는 ‘내 연구 연결’ 탭의 결과만 실제 파이프라인으로 만들었음.</div>`;
     else {
       const base = t.summary || [[`${t.desc}의 기존 접근 한계를 다룬다.`, [2]], ['제안 방법과 실험 설정을 소개한다.', [3, 4]], ['제안 방법이 기준보다 높은 결과를 보였다고 보고한다 (가상 수치).', [5]]];
       const sum = base.map(([s, c]) => [s, c.filter(n => !failed.has(n))]).filter(([, c]) => c.length);
@@ -1115,7 +1125,8 @@ function Talk(id) {
       pbody.innerHTML = `<div class="steps"><span class="on">① 근거 조회</span><span>→ ② 근거 기반 생성</span><span>→ ③ 인용 검증</span></div>
         <div class="loading"><div></div><div style="width:80%"></div><div style="width:60%"></div></div>`;
     } else {
-      const ctxDone = `<div class="ctx done"><span>분석 맥락 · 연구 프로필 + 슬라이드 노트 ${R.notes ? '포함' : '제외'} · ${R.at} 생성 · ${esc(R.model)}</span><button class="link-btn" id="reA">다시 설정</button></div>`;
+      // 미리 만든 결과의 프로필이 지금 프로필과 다르면 결과 맨 위에 알린다 (서버의 notice 필드)
+      const ctxDone = (R.notice ? `<div class="ai-item gap">${ICO.warn}<div><b>안내</b> · ${esc(R.notice)}</div></div>` : '') + `<div class="ctx done"><span>분석 맥락 · 연구 프로필 + 슬라이드 노트 ${R.notes ? '포함' : '제외'} · ${R.at} 생성 · ${esc(R.model)}</span><button class="link-btn" id="reA">다시 설정</button></div>`;
       if (!R.items.length) {
         pbody.innerHTML = ctxDone + `
           <div class="sec fact">● 발표자료에서 확인한 사실</div>

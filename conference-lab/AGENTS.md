@@ -130,14 +130,14 @@
 
 | 구성 | 후보 |
 |---|---|
-| 웹 | React 기반 (Next.js 등) |
+| 웹 | React 18 + Vite (`frontend/`, 2026-11-10 참가자 화면). Next.js 전환 여부는 2단계에 결정 |
 | API | FastAPI (문서 처리와 같은 Python) |
 | DB | **확정 (2026-11-04): SQLite** + 표준 `sqlite3`, 마이그레이션 SQL. 패키지 `backend/conflab_db`. 근거 `docs/adr-001-sqlite.md` |
 | 파일 | S3 호환 객체 저장소 |
 | 파싱 | PyMuPDF(텍스트 레이어 + 슬라이드 PNG, AGPL), python-pptx(표·차트·노트). 글자가 적은 슬라이드만 OCR(Tesseract / PaddleOCR). 그림·차트는 VLM 설명(T3) |
 | 검색 | bge-m3 dense·sparse + RRF + 리랭커. 벡터는 SQLite `embedding` 테이블(float32 BLOB)에 두고, 검색 방식은 하위 프로젝트 ③에서 정한다. 한국어 어휘 검색은 Kiwi 분절 또는 bge-m3 sparse |
 | 임베딩 | bge-m3 (허깅페이스 사전학습 모델, 로컬 실행). 파인튜닝은 보류: 검색이 병목으로 확인되고 학습 쌍(피드백 로그 등)이 쌓인 뒤 재검토 저장: `conflab_db.embedding` (`put_embedding`, `iter_embeddings`) |
-| LLM | 상용 API 1종, **비교 실험 기간 중 모델 고정**. 근거 판정용으로 다른 계열 모델 1종. 1단계·중간보고 생성 모델은 **Gemini API 무료 구간** (2026-11-02 결정, §11 데이터 규칙). 판정용은 미정 (Claude·GPT 키 또는 로컬 오픈 모델) |
+| LLM | 상용 API 1종, **비교 실험 기간 중 모델 고정**. 근거 판정용으로 다른 계열 모델 1종. 1단계·중간보고 생성 모델은 **`gemini-3.8-flash`, Gemini API 유료 구간** (모델 2026-11-10 결정. 2026-11-02부터 무료 구간, 2026-11-11 유료 구간으로 바꿈: 무료 한도가 하루 20회라 실험을 못 끝냄. 기록 `docs/profile-consent.md`, §11 데이터 규칙). 2.5 계열은 2026-12-01 자동 전환 예정이라 쓰지 않고, `-latest`·preview 이름도 쓰지 않는다. 판정용은 미정 (Claude·GPT 키 또는 로컬 오픈 모델) |
 
 스택이 확정되면 이 표를 "확정"으로 바꾸고, 아래 7절의 명령어를 채운다. 확정 전에는 새 의존성 추가 전에 사용자에게 확인한다.
 
@@ -162,10 +162,21 @@ conference-lab/
   - git 데이터는 iCloud 밖 `~/dev/graduate-project.git`에 있다 (`졸프/.git`은 gitdir 포인터 파일).
   - 원격은 GitHub private `qwertyyuiop1234/graduate-project`이고, 협업자는 2인이다.
 - iCloud 동기화 제외: 덱 원본, 가상환경, 모델 캐시처럼 크거나 자주 바뀌는 폴더는 이름 끝에 `.nosync`를 붙인다. 예: `prototype/data.nosync/`, uv 환경 `UV_PROJECT_ENVIRONMENT=.venv.nosync`. 이 이름들은 `.gitignore`에 넣는다.
-- 설치 (DB 계층): `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv sync`
-- 가상 학회 DB: `UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab_db.seed data.nosync/conflab.db`
-- 개발 서버: 없음 (프로토타입 단계에서는 HTTP 서버를 만들지 않는다, 2026-11-04)
-- 테스트: `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run pytest -q`
+- 1단계 프로토타입 (`prototype/`, Python, uv). 자세한 순서는 `prototype/README.md`.
+  - 설치: `cd prototype && make setup` (`brew install uv tesseract` 먼저)
+  - 테스트: `make test`
+  - 수집·추출: `make collect-dry` → `make collect` → `make extract`
+  - 검색: `make search` → `make pool` (관련도 라벨 HTML)
+  - 생성·검증·평가: `GEMINI_API_KEY`를 환경 변수로 두고 `make experiment` (질의 정리 → 검색 → 생성 B0·B1·ours_a·ours_b → 검증 → 라벨 묶음·비교 카드·리포트 → 데모 묶음). 모든 LLM 호출은 `conflab/llm.py`의 게이트를 거친다
+  - `make` 없이 실행할 때는 `export UV_PROJECT_ENVIRONMENT=.venv.nosync`를 먼저 한다.
+- DB 계층·프로토타입 API (`backend/`, Python, uv). 자세한 내용은 `backend/README.md`.
+  - 설치: `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv sync`
+  - 가상 학회 DB: `UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab_db.seed data.nosync/conflab.db`
+  - 개발 서버 (목업 v3 ↔ DB): `UV_PROJECT_ENVIRONMENT=.venv.nosync uv run uvicorn conflab_api.app:app --reload --port 8000`
+  - 테스트: `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run pytest -q`
+  - 실제 공개 발표 데모 1건: prototype에서 `make demo` → `uv run python -m conflab_api.real_demo data.nosync/conflab.db data.nosync/real_demo_pack.json` (105호 "실제 자료 데모", 화면에 "실제 공개 발표자료 · 실제 파이프라인 결과")
+- 웹 (React, `frontend/`): `npm install` → `npm run dev` (http://localhost:5173/app/, API는 :8000 프록시) / `npm run build` → FastAPI가 `/app/`에서 제공. 자세한 내용은 `frontend/README.md`
+  - 참가자 화면만 있다. 주최자·호스트 화면(학회 구조·자료 업로드)은 2단계에 만든다.
 - 린트/포맷: `TBD`
 
 ---
@@ -245,7 +256,7 @@ conference-lab/
   - Underline은 쓰지 않는다. 약관이 AI 테스트·벤치마크 사용과 자동 수집을 금지한다. Speaker Deck은 자동 수집하지 않고 손으로 몇 개만 받는다.
   - 자동 수집할 때는 robots.txt와 요청 간격을 지킨다 (USENIX: 10초).
 - 비밀값(LLM API 키 등)은 환경 변수로만. 커밋 금지.
-- **Gemini 무료 구간 데이터 규칙.** 무료 구간은 입력과 출력을 Google 제품 개선에 쓰고, 사람이 열람할 수 있다 (약관, 2026-11-02 확인).
+- **Gemini 데이터 규칙.** 2026-11-11부터 유료 구간이다. 유료 구간은 입력과 출력을 Google 제품 개선에 쓰지 않는다. 금지 사용 감시용 로그만 제한된 기간 남긴다 (약관, 2026-11-11 확인). 무료 구간(2026-11-02–11-10)은 입력과 출력을 제품 개선에 쓰고 사람이 열람할 수 있었다. 아래 규칙은 유료 구간에서도 그대로 지킨다.
   - 다른 사람의 연구 프로필·노트는 `docs/profile-consent.md`의 동의 1번을 받은 것만 보낸다.
   - 프로필 원문은 `eval/profiles/`에 두고 커밋하지 않는다.
   - 유료 구간으로 바꾸면 그 날짜를 `docs/profile-consent.md`에 기록한다.
@@ -264,7 +275,7 @@ conference-lab/
 - 이미지형 슬라이드 처리: 기본안은 글자가 적은 슬라이드만 OCR + 그림은 VLM 설명(T3). OCR 엔진과 VLM 설명의 효과는 1단계 추출 비교로 확정
 - 키워드 검색만으로 충분한지 vs pgvector 필요 여부 → 1단계 검색 비교로 확정
 - 발표 하나 분석의 생성 방식: 조회 기반 vs 덱 전체 입력 (§5)
-- LLM: 1단계·중간보고 생성 모델은 Gemini API 무료 구간으로 정함. 서비스 단계의 제공사·요금제와 발표자 동의 문구는 미정. 판정용 다른 계열 모델은 3주차 전까지 정한다 (Claude·GPT 키 또는 로컬 오픈 모델)
+- LLM: 1단계·중간보고 생성 모델은 `gemini-3.8-flash`로 정함 (2026-11-10). 2026-11-11 유료 구간으로 바꿈 (`docs/profile-consent.md`). 서비스 단계의 제공사·요금제와 발표자 동의 문구는 미정. 판정용 다른 계열 모델은 3주차 전까지 정한다 (Claude·GPT 키 또는 로컬 오픈 모델)
 - 실험용 학회 데이터: 1단계와 중간보고는 MLSys·NeurIPS·ICML·USENIX 공개 슬라이드로 정함 (ACL·EMNLP 최근 본 학회는 공개 슬라이드가 사실상 없음). 서비스 시연용 학회 데이터(학과 세미나 모의 학회 등)는 미정
 - 중간보고 정확한 날짜 (2026-11-02 기준 3–4주 후로 확인됨)
 - 역할 분담 (문서·AI 담당 / 웹·평가 담당 배정 미정)

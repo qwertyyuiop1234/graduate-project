@@ -91,6 +91,13 @@ def upsert_note(conn: sqlite3.Connection, user_id: int, talk_id: int, body: str,
     return _q.get(conn, "SELECT * FROM note WHERE id = ?", (note_id,), "note")
 
 
+def note_updated_at(conn: sqlite3.Connection, user_id: int, talk_id: int, slide_id: int | None) -> str | None:
+    """이 노트가 서버에서 마지막으로 바뀐 시각 (UTC, 'YYYY-MM-DDTHH:MM:SS'). 없으면 None."""
+    row = _q.one(conn, "SELECT updated_at FROM note WHERE user_id = ? AND talk_id = ? AND slide_id IS ?",
+                 (user_id, talk_id, slide_id))
+    return row["updated_at"] if row else None
+
+
 def list_notes(conn: sqlite3.Connection, actor_id: int, user_id: int, talk_id: int) -> list[dict]:
     _own(actor_id, user_id, "notes")
     return _q.many(
