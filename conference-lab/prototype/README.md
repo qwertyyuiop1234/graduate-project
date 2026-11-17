@@ -98,6 +98,31 @@ make experiment      # queries → search → pool → analyze → verify → fa
 - **판정 모델**: 선택 설치 `uv sync --group judge` + Anthropic 자격 증명. 없으면 MiniCheck만으로 판정하고 결과에 "judge unavailable"로 남는다.
 - **데모**: `cd ../backend && uv run python -m conflab_api.real_demo data.nosync/conflab.db data.nosync/real_demo_pack.json`. 가상 학회에 105호 "실제 자료 데모" 세션이 생기고, 화면에 "실제 공개 발표자료 · 실제 파이프라인 결과"로 표시된다.
 
+## 웹 실시간 작업자 (분석·요약·추천)
+
+웹에서 누른 분석·요약·추천을 처리한다. API(`backend/`)가 줄 세운 작업(`ai_job`)을 같은 SQLite 파일에서 가져온다.
+
+```bash
+# GEMINI_API_KEY는 환경 변수로만. 기본 DB는 ../backend/data.nosync/conflab.db
+UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab worker
+# 메모리가 부족하면 bge-m3·리랭커 없이 BM25만:  --lexical    (MiniCheck도 빼려면 --no-minicheck)
+```
+
+| 작업 | 처리 (`conflab/live.py`) | Gemini 호출 |
+|---|---|---|
+| 연구 연결 분석 | 질의 정리(프로필당 1번, 캐시) → 덱 안 검색(rrf_all+rerank) → 생성(기본 `ours_b`, `--gen-mode a`) → 코드 검사 + MiniCheck → `analysis` | 1 (+질의) |
+| 자료 기반 요약 | `stage3.summarize` → 인용 코드 검사 → `talk_summary` (발표마다 하나, 프로필은 보내지 않음) | 1 |
+| 발표 추천 | 학회 전체 검색(슬라이드 + 초록, 로컬) → 발표 순위 → 상위 5개 이유 한 문장 → `recommendation_run` | 최대 5 (+질의) |
+
+- 슬라이드 텍스트는 `conflab_db.material.ai_usable_material`(백엔드 게이트)로만 읽는다. 요청한 사람이 볼 수 있는 자료만 쓰고, 요약은 비공개 자료로 만들지 않는다.
+- LLM을 부를 때마다 직전에 그 게이트를 DB에서 다시 읽어 `llm.Gate`를 새로 만든다 (`GatedClient`, `still_usable`: 같은 자료·같은 텍스트인지까지). 작업 중에 AI 처리 허용이 꺼지거나 파일이 바뀌면 보내지 않는다.
+- Ctrl-C로 멈추면 처리 중이던 작업을 실패로 남긴다. 다시 시작할 때는 멈춘 작업자의 작업만 정리한다 (살아 있는 다른 작업자의 작업은 두고).
+- 노트는 사용자가 그 분석에 포함하기로 고른 경우에만 보낸다. fact의 근거로는 쓰지 않는다 (`prompts.notes_block`).
+- 추천 순위에는 AI 처리 허용 자료의 슬라이드와 발표 초록을 로컬 모델로만 쓴다. 자료가 없거나 AI 처리 비허용인 발표는 초록 순위를 슬라이드 순위 대신 쓰고(`live.fuse_talks`), 이유는 LLM으로 만들지 않는다.
+- MiniCheck는 영어 전용이다. 근거 슬라이드가 한국어(한글 30% 이상)면 MiniCheck를 쓰지 않는다. 다른 계열 판정 모델(AGENTS §12, 미정)이 정해지기 전까지 그 사실은 "근거 부족 · 인용은 확인, 한국어 의미 검사 못 함"으로 남는다.
+- 캐시·호출 기록은 `data.nosync/live/` (실험 캐시와 따로). 시작할 때 모델을 올리고 한 번 돌려 둔 뒤에 살아 있다고 알린다 (약 1분).
+- 2026-11-17 실제 실행(이 Mac, 스왑 사용 중): 분석 40–105초, 요약 10초, 추천 2분. 실제 공개 발표(영어) 분석에서 사실 4개 모두 확인됨, 가상 발표(한국어)는 4개 모두 위 이유로 근거 부족.
+
 ## 선택 실험 (중간보고 계획 §4의 "자를 수 있는 항목")
 
 | 실험 | 명령 | 결과 (2026-11-10) |
@@ -138,3 +163,5 @@ make experiment      # queries → search → pool → analyze → verify → fa
 - PyMuPDF는 AGPL이다. 졸업 프로젝트 안에서는 문제없지만, 서비스로 배포할 때는 다시 검토한다.
 - 검색: torch, transformers, bm25s, PyStemmer, numpy (2026-11-10 추가, 환경 약 840MB). FlagEmbedding은 datasets·peft·ir-datasets 등을 함께 끌어와서 쓰지 않고 같은 계산을 직접 구현했다.
 - 검증: MiniCheck-Flan-T5-Large(MIT, 약 3GB, 원본 구현과 같은 계산)를 transformers로 돌린다. 판정용 `anthropic` SDK는 선택 그룹 `judge`.
+- 실시간 작업자는 백엔드 DB 계층을 그대로 쓴다: `conflab-db`를 `../backend` 경로 의존성으로 둔다 (그래서 Python 3.12 이상, 2026-11-17).
+- `uv sync`는 기본 그룹만 남기고 선택 그룹(`compare`, `judge`) 패키지를 지운다. 둘 다 쓰려면 `uv sync --all-groups`.

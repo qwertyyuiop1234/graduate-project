@@ -664,3 +664,15 @@ def test_burden_rejects_unknown_condition_names(tmp_path: Path):
     with open(f, "a", encoding="utf-8") as fh:
         fh.write("p00\tB2\tfirst\t12\t40\t1\t300\n")
     assert main(["burden", "--file", str(f)]) == 2
+
+
+def test_verify_record_skips_minicheck_where_it_does_not_apply():
+    """MiniCheck는 영어 전용: semantic_ok가 False인 근거(한국어 슬라이드)에는 쓰지 않고 이유를 남긴다."""
+    rec = record([GOOD])
+    scorer = FakeScorer([0.95])
+    out = verify_record(rec, BY_ID, "Talk", scorer, semantic_ok=lambda text: False)
+    f = out["output"]["facts"][0]
+    assert scorer.seen == [] and f["evidence_status"] == "insufficient"
+    assert f["verification"]["reasons"] == ["semantic_unavailable"] and f["verification"]["minicheck"] is None
+    out = verify_record(rec, BY_ID, "Talk", scorer, semantic_ok=lambda text: True)
+    assert out["output"]["facts"][0]["evidence_status"] == "verified" and len(scorer.seen) == 1

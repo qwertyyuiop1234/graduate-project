@@ -206,7 +206,9 @@ class GeminiClient:
 
     def generate(self, *, purpose: str, deck_ids: list[str], profile_ids: list[str], parts: list[dict],
                  system: str | None = None, schema: dict | None = None, temperature: float = 1.0,
-                 max_output_tokens: int = 8192, thinking_level: str | None = None, sample: int = 0) -> LLMResult:
+                 max_output_tokens: int = 8192, thinking_level: str | None = None, sample: int = 0,
+                 precheck: Callable[[], None] | None = None) -> LLMResult:
+        """precheck: 실제로 보내기 직전마다(재시도 포함) 부르는 추가 검사. 막으려면 GateDenied를 던진다."""
         self.gate.check(deck_ids, profile_ids, purpose)  # 보내기 직전 한 곳
         params = {"model": self.model, "temperature": temperature, "max_output_tokens": max_output_tokens,
                   "thinking_level": thinking_level or "default", "sample": sample, "schema": schema is not None}
@@ -234,6 +236,8 @@ class GeminiClient:
             body = json.dumps(self._body(system, parts, schema, temperature, max_output_tokens, thinking_level)).encode()
             headers = {"Content-Type": "application/json", "x-goog-api-key": self.api_key}
             self._throttle()
+            if precheck is not None:  # 재시도는 몇 분 뒤일 수 있다: 보낼 때마다 다시 확인
+                precheck()
             t0 = self.clock()
             try:
                 status, raw = self.transport(url, headers, body, self.timeout)
