@@ -18,7 +18,8 @@ export function SummaryPanel({ p }) {
   if (s) {
     return (
       <div className="talk-card talk-summ">
-        <p className="talk-summ-h">{HEAD}</p>
+        {/* 요약이 도착하면 포커스가 여기로 온다 (누른 버튼이 사라지므로) */}
+        <h2 id="talk-sum-h" className="talk-summ-h" tabIndex={-1}>{HEAD}</h2>
         {(s.model_id || s.created_at) && (
           <p className="talk-meta">{[s.model_id, s.created_at ? stamp(s.created_at, { dateOnly: true }) : null].filter(Boolean).join(" · ")}</p>
         )}
@@ -49,7 +50,7 @@ export function SummaryPanel({ p }) {
   }
   if (p.sumStep) {
     return (
-      <div className="talk-card talk-summ" role="status">
+      <div id="talk-sum-busy" className="talk-card talk-summ" role="status" tabIndex={-1}>
         <p className="talk-row talk-busy"><span aria-hidden="true"><Spinner size="sm" shade="inherit" aria-label="" /></span>요약 만드는 중 · 1분 안팎</p>
       </div>
     );

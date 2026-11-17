@@ -64,15 +64,20 @@ function KeywordField({ id, keywords, setKeywords, draft, setDraft }) {
  * @param {number} [props.resetKey] 바뀌면 서버 값으로 다시 채운다 (대화 상자를 열 때마다)
  */
 export function ProfileForm({ profile, mode = "edit", onSaved, onLater, idPrefix = "pf", resetKey = 0 }) {
-  const [topic, setTopic] = useState("");
-  const [problem, setProblem] = useState("");
-  const [keywords, setKeywords] = useState([]);
+  // 처음 그릴 때부터 서버 값으로 채운다. 그린 뒤에 채우면 그 사이 입력한 글자를 덮을 수 있다 (창을 열자마자 입력할 때)
+  const [topic, setTopic] = useState(() => profile?.topic || "");
+  const [problem, setProblem] = useState(() => profile?.problem || "");
+  const [keywords, setKeywords] = useState(() => profile?.keywords || []);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [empty, setEmpty] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // resetKey가 바뀔 때만 다시 채운다 (처음 그릴 때는 위 초기값으로 이미 채움)
+  const filledFor = useRef(resetKey);
   useEffect(() => {
+    if (filledFor.current === resetKey) return;
+    filledFor.current = resetKey;
     setTopic(profile?.topic || "");
     setProblem(profile?.problem || "");
     setKeywords(profile?.keywords || []);

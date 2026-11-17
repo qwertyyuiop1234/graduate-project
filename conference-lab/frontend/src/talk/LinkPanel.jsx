@@ -26,7 +26,8 @@ export function Unavail({ blocked, isPhone, goSlides }) {
   );
 }
 
-/** 진행 단계 ① 근거 조회 ② 근거 기반 생성 ③ 인용 검증 (작업자의 job.step). 단계에는 ✓를 쓰지 않는다 */
+/** 진행 단계 ① 근거 조회 ② 근거 기반 생성 ③ 인용 검증 (작업자의 job.step). 단계에는 ✓를 쓰지 않는다.
+ *  Astryx Step이 끝난 단계에 '완료'를 스스로 읽어 주므로, 끝난 단계의 글자 '완료'는 화면에만 보이고 낭독기에는 숨긴다 (두 번 읽지 않게) */
 function Steps({ step }) {
   const i = stepIndex(step);
   const state = (k) => (i < 0 ? "대기" : k < i ? "완료" : k === i ? "진행 중" : "대기");
@@ -36,7 +37,7 @@ function Steps({ step }) {
         {STEPS.map((s, k) => (
           <Step key={s} step={k} label={s} indicator="number"
             endContent={(
-              <span className={`talk-step-st ${state(k) === "진행 중" ? "is-cur" : ""}`}>
+              <span className={`talk-step-st ${state(k) === "진행 중" ? "is-cur" : ""}`} aria-hidden={state(k) === "완료" ? "true" : undefined}>
                 {state(k) === "진행 중" && <span aria-hidden="true"><Spinner size="sm" shade="inherit" aria-label="" /></span>}
                 {state(k)}
               </span>
@@ -205,7 +206,7 @@ function Glance({ p, split, savedCount }) {
       {savedCount > 0 && (
         <span className="v4-nw">
           {" · "}
-          <a className="talk-jump" href={`${p.base}/research`} aria-label={`내 연구에 저장함 ${savedCount}개, 내 연구에서 보기`}>
+          <a id="talk-savedlink" className="talk-jump" href={`${p.base}/research`} aria-label={`내 연구에 저장함 ${savedCount}개, 내 연구에서 보기`}>
             저장함 {savedCount}<Ico name="chevR" />
           </a>
         </span>

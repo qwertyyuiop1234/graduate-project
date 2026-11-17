@@ -71,9 +71,13 @@ export function MemoField({ value, onChange, st, onRetry, force = false }) {
  * 이 발표에서 저장한 항목 (사실·AI 제안). 근거 상태와 'AI 제안 · 연구자 검토 필요' 배지를 그대로 둔다 (D18·D19).
  * onSlide(n): 근거 슬라이드 보기, onUnsave(it): 내 연구에서 빼기
  */
-export function SavedList({ items, onSlide, onUnsave }) {
-  if (!items.length) return <p className="talk-empty">저장한 항목 없음 · 내 연구 연결 결과에서 담아 저장함</p>;
+export function SavedList({ items, onSlide, onUnsave, heading = false }) {
+  // heading: 데스크톱 '저장한 항목' 탭. 빼기로 줄이 사라지면 포커스가 이 머리로 온다 (Talk.jsx unsave)
+  const head = heading ? <h2 id="talk-saved-h" className="talk-h2 talk-saved-h" tabIndex={-1}>이 발표에서 저장한 항목 {items.length}</h2> : null;
+  if (!items.length) return <>{head}<p className="talk-empty">저장한 항목 없음 · 내 연구 연결 결과에서 담아 저장함</p></>;
   return (
+    <>
+    {head}
     <ul className="talk-savedlist">
       {items.map((it) => {
         const fact = it.kind === "fact";
@@ -101,6 +105,7 @@ export function SavedList({ items, onSlide, onUnsave }) {
         );
       })}
     </ul>
+    </>
   );
 }
 
@@ -109,7 +114,8 @@ export function SavedDisclosure({ items, onSlide, onUnsave, defaultOpen = false 
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className="talk-disc">
-      <button type="button" className="talk-disc-btn" aria-expanded={open} aria-controls="talk-saved-wrap" onClick={() => setOpen(!open)}>
+      <button id="talk-saved-btn" type="button" className="talk-disc-btn" aria-expanded={open} aria-controls="talk-saved-wrap"
+        onClick={() => setOpen(!open)}>
         <span>이 발표에서 저장한 항목 {items.length}</span>
         <Ico name={open ? "chevU" : "chevR"} />
       </button>

@@ -5,7 +5,7 @@ export { Mark, RealBadge, FictionTag, Chip, NowChip, RecMark, TalkMarks, SendLin
 export { StarButton } from "./StarButton.jsx";
 export { RoomBadge, LocationSheet } from "./location.jsx";
 export { Sheet } from "./Sheet.jsx";
-export { dismissRecommendation, useHiddenRecs } from "./recs.js";
+export { dismissRecommendation, dropDismissals, flushDismissals, useHiddenRecs } from "./recs.js";
 export {
   AI_REASON, aiReason, availability, isReal, speakerLabel, roomLabel, roomCode, placeFloor, placeLabel,
   findConflicts, conflictGroups, talkAria,

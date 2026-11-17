@@ -95,13 +95,31 @@ export default function Talk(ctx) {
   };
   useEffect(load, [talkId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 그린 뒤 포커스 옮기기 (실행 → 단계 표시, 결과 도착 → 출처 줄)
+  // 그린 뒤 포커스 옮기기 (실행 → 단계 표시, 결과 도착 → 출처 줄, 저장 → '저장함 n', 빼기 → 저장한 항목 머리 …).
+  // 누른 버튼이 사라지는 곳에서 포커스가 <body>로 떨어지지 않게 한다. 배열이면 처음 찾은 요소로
   useEffect(() => {
     if (!focusNext) return;
-    const el = document.getElementById(focusNext);
+    const el = [focusNext].flat().map((id) => document.getElementById(id)).find(Boolean);
     if (el) el.focus();
     setFocusNext(null);
   }, [focusNext, d, running]);
+
+  // 실시간 작업자 상태(live_ai)는 화면을 연 때 한 번 읽는다. 다른 창에 다녀오면 다시 읽어 버튼과 SendLine을 맞춘다
+  // (서버도 화면이 보여 준 방식(live)을 받아 꺼짐 상태로 누른 요청은 줄 세우지 않는다)
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      api("GET", `/api/talks/${talkId}`).then((data) => {
+        if (!gone.current) setD((prev) => (prev && prev.live_ai !== data.live_ai ? { ...prev, live_ai: data.live_ai } : prev));
+      }).catch(() => {});
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [talkId]);
 
   // ---------------------------------------------------------------- 파생값
   const t0 = talks[talkId];
@@ -144,7 +162,8 @@ export default function Talk(ctx) {
     for (const [p, b] of Object.entries(drafts)) out[String(p)] = b;
     return out;
   }, [d, drafts]);
-  const notes = noteCounts(notesShown, memoDraft);
+  // 함께 보낼 노트 개수: 서버에 저장된 노트 중 작업자가 실제로 보내는 것만 (추출 실패 쪽 노트 · 아직 못 보낸 입력은 빼고 셈)
+  const notes = noteCounts(d?.notes, d?.memo, slides);
 
   // ---------------------------------------------------------------- 주소 (탭 · 근거 시트)
   const goTab = (k, extra = {}) => {
@@ -260,9 +279,15 @@ export default function Talk(ctx) {
     setSumStep("대기 중");
     try {
       const r = await waitJob(jobId, { onStep: setSumStep, cancelled: () => gone.current });
-      if (r) await reload();
+      if (r) {
+        await reload();
+        if (tabRef.current === "summary") setFocusNext("talk-sum-h");
+      }
     } catch (e) {
-      if (!gone.current) setSumError(e.message);
+      if (!gone.current) {
+        setSumError(e.message);
+        if (tabRef.current === "summary") setFocusNext("runS");
+      }
     }
     following.current.delete(jobId);
     setSumStep(null);
@@ -275,7 +300,8 @@ export default function Talk(ctx) {
     setRunError("");
     setFocusNext(result ? "talk-prov" : "talk-run-h");
     try {
-      const r = await api("POST", `/api/talks/${talkId}/analysis`, { include_notes: include });
+      // live: 누를 때 화면이 보여 준 방식. 꺼짐('외부로 보내지 않음')으로 누르면 그 사이 작업자가 켜졌어도 서버가 줄 세우지 않는다
+      const r = await api("POST", `/api/talks/${talkId}/analysis`, { include_notes: include, live });
       if (r.job) {
         setRerunOpenRaw(false);
         return follow(r.job.id); // 작업자가 처리한다
@@ -294,12 +320,15 @@ export default function Talk(ctx) {
   const makeSummary = async () => {
     setSumError("");
     setSumStep("대기 중");
+    setFocusNext("talk-sum-busy"); // 누른 버튼이 '만드는 중' 카드로 바뀌므로 그 카드로
     try {
       const r = await api("POST", `/api/talks/${talkId}/summary`);
       if (r.job) return followSummary(r.job.id);
       await reload();
+      setFocusNext("talk-sum-h");
     } catch (e) {
       setSumError(e.message);
+      setFocusNext("runS");
     }
     setSumStep(null);
   };
@@ -342,6 +371,7 @@ export default function Talk(ctx) {
       }
       await reload();
       setPicks([]);
+      setFocusNext(["talk-savedlink", "talk-prov"]); // 트레이가 사라지므로 '저장함 n ›'으로
       notify(`내 연구에 ${n}개 저장함`, undefined, { action: { label: "보기", href: `${base}/research` } });
     } catch (e) {
       await reload().catch(() => {}); // 저장된 것은 '저장됨'으로 바뀌고, 남은 것은 담은 채로 둔다
@@ -358,6 +388,7 @@ export default function Talk(ctx) {
     try {
       await api("DELETE", `/api/analysis-items/${it.id}/save`);
       await reload();
+      setFocusNext(["talk-saved-h", "talk-saved-btn"]); // 누른 줄이 사라지므로 저장한 항목 머리로
       notify("내 연구에서 뺌", undefined, {
         undo: async () => {
           try {
@@ -482,7 +513,7 @@ export default function Talk(ctx) {
   const deskTabs = [["link", "내 연구 연결"], ["summary", "요약"], ["saved", `저장한 항목 ${savedItems.length}`]];
   let panel;
   if (deskTab === "summary") panel = <SummaryPanel p={p} />;
-  else if (deskTab === "saved") panel = <div className="talk-card"><SavedList items={savedItems} onSlide={openSlide} onUnsave={unsave} /></div>;
+  else if (deskTab === "saved") panel = <div className="talk-card"><SavedList items={savedItems} onSlide={openSlide} onUnsave={unsave} heading /></div>;
   else panel = <LinkPanel p={p} />;
   const vs = slides[vslide - 1];
   const left = total === 0 ? noMat : (
@@ -535,9 +566,10 @@ function AppBar({ t, backTo, clock }) {
         <Ico name="chevL" /><span>{backTo.label}</span>
       </a>
       {clock?.demo && <DemoTag clock={clock} />}
-      <span className="talk-grow" />
-      {t?.room && <RoomBadge room={t} />}
-      {t && <StarButton talk={t} variant="label" />}
+      <span className="talk-appbar-r">
+        {t?.room && <RoomBadge room={t} />}
+        {t && <StarButton talk={t} variant="label" />}
+      </span>
     </header>
   );
 }

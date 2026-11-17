@@ -153,11 +153,16 @@ export function slideCounts(slides = []) {
 }
 
 /**
- * 함께 보낼 노트 개수 (live.py do_analysis: 내용 있는 슬라이드 노트 + 내용 있는 발표 메모)
- * @param {Record<string, string>} notes 쪽 번호 → 노트 (화면에 보이는 값)
+ * 함께 보낼 노트 개수. live.py do_analysis가 보내는 것과 같게 센다:
+ * 서버에 저장된 노트 중 AI 게이트를 통과한 슬라이드(추출 실패가 아닌 쪽)의 내용 있는 노트 + 내용 있는 발표 메모.
+ * 아직 서버에 못 보낸 입력(브라우저 보관본)은 작업자가 읽지 못하므로 넣지 않는다.
+ * @param {Record<string, string>} notes 쪽 번호 → 서버에 저장된 노트 (talk_detail.notes)
+ * @param {string} memo 서버에 저장된 발표 메모
+ * @param {{page_no: number, failed: boolean}[]} [slides] 보여 주는 자료의 슬라이드. 주면 추출 실패 쪽 노트를 뺀다
  */
-export function noteCounts(notes, memo) {
-  const slide = Object.values(notes || {}).filter((b) => String(b || "").trim()).length;
+export function noteCounts(notes, memo, slides) {
+  const failed = new Set((slides || []).filter((s) => s.failed).map((s) => String(s.page_no)));
+  const slide = Object.entries(notes || {}).filter(([p, b]) => !failed.has(String(p)) && String(b || "").trim()).length;
   const m = String(memo || "").trim() ? 1 : 0;
   return { slide, memo: m, total: slide + m };
 }

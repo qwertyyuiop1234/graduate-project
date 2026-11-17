@@ -172,10 +172,26 @@ export function RecRow({ it, ctx, ranked = false }) {
           {it.reason}
         </p>
         <Button variant="ghost" size="sm" label="관심 없음" aria-label={`관심 없음: ${t.title}`} className="home-rec-no"
-          onClick={() => ctx.dismissRec(t.id)} />
+          onClick={(e) => dismissAndMoveFocus(e.currentTarget, () => ctx.dismissRec(t.id))} />
       </div>
     </li>
   );
+}
+
+/**
+ * '관심 없음'을 누르면 그 줄이 사라진다. 포커스가 <body>로 떨어지지 않게 다음 추천 제목(없으면 앞 추천, 그것도 없으면 구역 머리)으로 옮긴다.
+ * @param {HTMLElement} btn 누른 버튼
+ * @param {() => boolean} dismiss ctx.dismissRec 호출 (새로 숨겼으면 true)
+ */
+function dismissAndMoveFocus(btn, dismiss) {
+  const row = btn.closest(".home-rec");
+  const sib = row?.nextElementSibling || row?.previousElementSibling;
+  const head = btn.closest(".home-recs")?.querySelector("h2");
+  if (!dismiss()) return;
+  window.requestAnimationFrame(() => {
+    const next = sib?.isConnected ? sib.querySelector(".home-rec-ttl") : null;
+    (next || head)?.focus();
+  });
 }
 
 /**
@@ -201,7 +217,7 @@ export default function Recs({ ctx, variant = "phone", idp = "rec", limit = 3, c
   return (
     <section className={`home-recs ${desk ? "home-recs--desk" : ""} ${className}`} aria-labelledby={hid}>
       <div className="home-recs-head">
-        <h2 id={hid} className="v4-t-section">내 연구와 가까운 발표{desk && r.hasProfile && r.rec ? ` ${r.items.length}` : ""}</h2>
+        <h2 id={hid} className="v4-t-section" tabIndex={-1}>내 연구와 가까운 발표{desk && r.hasProfile && r.rec ? ` ${r.items.length}` : ""}</h2>
         {countText && <span className="v4-t-meta v4-ink2">{countText}</span>}
         {desk && r.hasProfile && r.rec?.created_at && <span className="v4-t-meta v4-ink2">{stamp(r.rec.created_at)} 프로필 기준</span>}
       </div>

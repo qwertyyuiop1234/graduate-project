@@ -12,8 +12,8 @@ import { DropdownMenu, DropdownMenuDivider, DropdownMenuItem } from "@astryxdesi
 import { api, ApiError, DEFAULT_SLUG, clearPending, flushPending } from "./api.js";
 import { conferencePhase, fmtDay, hhmm, isEnded, isLive, sameDay, syncDemoNow, tsAbs, useClock } from "./now.js";
 import {
-  BottomBarContext, Ico, LocationSheet, ShellContext, conflictGroups, dismissRecommendation, findConflicts, roomLabel, routeOf, useHash,
-  useHiddenRecs, useIsPhone,
+  BottomBarContext, Ico, LocationSheet, ShellContext, conflictGroups, dismissRecommendation, findConflicts, flushDismissals, roomLabel,
+  routeOf, useHash, useHiddenRecs, useIsPhone,
 } from "./ui/index.js";
 import Login from "./Login.jsx";
 import Home from "./Home.jsx";
@@ -265,12 +265,15 @@ function Shell({ phone }) {
     }
   }, [talks, refreshMine, notify]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 추천에서 빼기 ('관심 없음', D9): 바로 숨기고 [되돌리기]. 되돌리지 않으면 잠시 뒤 서버에 기록한다 (평가 데이터로 남음)
-  const dismissRec = useCallback((id) => dismissRecommendation(id, { notify, refreshMine }), [refreshMine, notify]);
+  // 추천에서 빼기 ('관심 없음', D9): 바로 숨기고 [되돌리기]. 되돌리지 않으면 잠시 뒤 서버에 기록한다 (평가 데이터로 남음).
+  // 누른 사람의 id를 같이 넘겨, 기다리는 동안 계정이 바뀌면 그 계정에 기록하지 않게 한다
+  const meId = me?.id;
+  const dismissRec = useCallback((id) => dismissRecommendation(id, { notify, refreshMine, userId: meId }), [refreshMine, notify, meId]);
 
   const logout = async () => {
     try {
       await flushPending(me.id); // 못 보낸 노트를 먼저 보내고
+      await flushDismissals(me.id); // 되돌리기를 기다리던 '관심 없음'도 이 계정으로 바로 기록한다 (다음 사람 계정에 남지 않게)
       await api("POST", "/api/logout");
       clearPending(me.id); // 남은 보관본은 이 브라우저에서 지운다
       setMe(null);
@@ -315,13 +318,17 @@ function Shell({ phone }) {
 
   const page = route.page;
   const pill = ctx && ["timetable", "mine", "research"].includes(page) ? <NextPill ctx={ctx} /> : null;
-  // 시연 시계가 켜져 있으면 늘 보여 준다 (실제 시각처럼 보이지 않게). 휴대폰은 폭이 좁아 '시연 10:52'로 줄인다
+  // 시연 시계가 켜져 있으면 늘 보여 준다 (실제 시각처럼 보이지 않게). 휴대폰은 폭이 좁아 '시연 10:52'로 줄이고,
+  // 다음 내 발표 알약과 같이 있으면 시계 아이콘만 남긴다 (학회 이름이 잘리지 않게. 이름은 aria-label · title이 그대로 맡음)
+  const demoIconOnly = phone && !!pill;
   const demoTag = ctx?.clock.demo ? (
-    <span className="v4-demo" role="note" aria-label={`시연 시각 ${ctx.clock.hhmm} · 실제 시각이 아님`} title="실제 시각이 아니라 시연용으로 고정한 시각">
-      <Ico name="clock" /><span aria-hidden="true">{phone ? "시연" : "시연 시각"} {ctx.clock.hhmm}</span>
+    <span className={`v4-demo ${demoIconOnly ? "v4-demo--icon" : ""}`} role="note" aria-label={`시연 시각 ${ctx.clock.hhmm} · 실제 시각이 아님`}
+      title={`시연 시각 ${ctx.clock.hhmm} · 실제 시각이 아니라 시연용으로 고정한 시각`}>
+      <Ico name="clock" />{!demoIconOnly && <span aria-hidden="true">{phone ? "시연" : "시연 시각"} {ctx.clock.hhmm}</span>}
     </span>
   ) : null;
-  const showHeader = !(phone && page === "talk" && ctx); // 휴대폰 발표 상세는 화면이 앱바를 그린다 (D16)
+  // 휴대폰 발표 상세는 화면이 앱바를 그린다 (D16). 휴대폰 처음 1회 프로필 입력은 머리줄 없이 학회 이름만 화면 위에 (§3.1, 목업 m02)
+  const showHeader = !(phone && ctx && (page === "talk" || page === "profile-setup"));
 
   let body = null;
   if (page === "list") body = skipping ? <div className="v4-center" role="status" aria-label="불러오는 중"><Spinner size="lg" /></div> : <ConferenceList notify={notify} />;
@@ -475,7 +482,8 @@ function NextPill({ ctx }) {
   const t = g.items[0];
   return (
     <a className="v4-pill" href={`${base}/talk/${t.id}`} aria-label={`다음 내 발표 ${hhmm(t.starts_at)}, ${roomLabel(t)}, ${t.title}`}>
-      <span className="v4-pill-t">다음 {hhmm(t.starts_at)}<span className="v4-pill-x"> · {roomLabel(t)}</span></span><Ico name="chevR" />
+      <span className="v4-pill-t v4-pill-fit"><span>다음 {hhmm(t.starts_at)}</span><span className="v4-pill-x">{"\u00a0· "}{roomLabel(t)}</span></span>
+      <Ico name="chevR" />
     </a>
   );
 }
