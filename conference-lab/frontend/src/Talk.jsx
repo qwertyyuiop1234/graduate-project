@@ -24,7 +24,7 @@ function StatusTag({ it }) {
   return it.evidence_status === "verified" ? <span className="tag ok">인용 확인됨</span> : <span className="tag warn">근거 부족</span>;
 }
 
-export default function Talk({ me, talkId, talks, saved, setSchedule, notify, profile }) {
+export default function Talk({ me, talkId, talks, saved, setSchedule, notify, profile, base }) {
   const t = talks[talkId];
   const [d, setD] = useState(null);
   const [cur, setCur] = useState(1);
@@ -147,7 +147,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
 
   return (
     <main>
-      <div className="crumbs"><a href="#/">시간표</a> › {t.roomName || `${t.room}호`} › {t.session}</div>
+      <div className="crumbs"><a href={`${base}/`}>시간표</a> › {t.roomName || `${t.room}호`} › {t.session}</div>
       <div className="talkhead">
         <div>
           <h1>{t.title}</h1>

@@ -176,7 +176,10 @@ conference-lab/
   - 테스트: `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run pytest -q`
   - 실제 공개 발표 데모 1건: prototype에서 `make demo` → `uv run python -m conflab_api.real_demo data.nosync/conflab.db data.nosync/real_demo_pack.json` (105호 "실제 자료 데모", 화면에 "실제 공개 발표자료 · 실제 파이프라인 결과")
 - 웹 (React, `frontend/`): `npm install` → `npm run dev` (http://localhost:5173/app/, API는 :8000 프록시) / `npm run build` → FastAPI가 `/app/`에서 제공. 자세한 내용은 `frontend/README.md`
-  - 참가자 화면만 있다. 주최자·호스트 화면(학회 구조·자료 업로드)은 2단계에 만든다.
+  - 주소: `#/` 내 학회 목록(새 학회·참가 코드) → `#/c/<slug>/` 시간표 · `mine` · `talk/<id>` · `admin/<members|schedule|info>`
+  - 주최자 관리 화면(데모): 학회 생성·정보, 멤버 추가(새 계정은 임시 비밀번호)·역할(주최자/발표자/참가자)·내보내기·CSV, 호실·세션·발표·공통 일정 편집과 삭제(미리 보기), 참가 코드. 설계: `docs/superpowers/specs/2026-11-17-admin-page-design.md`, 삭제·응답 형식 결정: `docs/adr-002-admin-hard-delete.md`
+  - 아직 없는 것: 세션 호스트 위임, 자료 업로드, 참가자 시간표의 여러 날 표시.
+  - 관리 화면 E2E: `python frontend/e2e/e2e_admin.py <새 시드 DB> <스크린샷 폴더>` (서버를 그 DB로 :8765에 띄운 뒤)
 - 린트/포맷: `TBD`
 
 ---

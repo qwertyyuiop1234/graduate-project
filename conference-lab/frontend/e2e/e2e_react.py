@@ -44,7 +44,9 @@ with sync_playwright() as p:
     errors.clear()  # 401 응답은 의도한 것
     page.fill("#password", "seed-password")
     page.click("button[type=submit]")
-    page.wait_for_selector(".rooms")
+    page.wait_for_selector(".card.conf")  # 첫 화면은 내 학회 목록 (#/)
+    page.goto(BASE + "/app/#/c/acl2026-fictional/")
+    page.wait_for_selector("a.talk")
     body = page.inner_text("main")
     check("CacheSlide" in body and "실제 공개 발표자료" in body, "timetable shows real talk with label")
     check("(가상)" in body, "fictional talks still marked (가상)")
@@ -158,8 +160,8 @@ with sync_playwright() as p:
     page.unroute("**/api/slides/*/image")
     errors.clear()  # 일부러 막은 이미지 요청 오류
     page.set_viewport_size({"width": 390, "height": 844})
-    page.goto(BASE + "/app/#/")
-    page.wait_for_selector(".rooms")
+    page.goto(BASE + "/app/#/c/acl2026-fictional/")
+    page.wait_for_selector("a.talk")
     page.screenshot(path=f"{SHOTS}/r3_mobile.png")
     overflow = page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth + 1")
     check(not overflow, "no horizontal overflow at phone width")

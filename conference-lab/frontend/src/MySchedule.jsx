@@ -1,7 +1,7 @@
 import { hhmm, minutes } from "./api.js";
 import { AiMark, Speaker } from "./Timetable.jsx";
 
-export default function MySchedule({ talks, saved, otherDays, conflictsOf, setSchedule }) {
+export default function MySchedule({ talks, saved, otherDays, conflictsOf, setSchedule, base }) {
   const mine = [...saved].map(([id, status]) => ({ ...talks[id], status })).filter((t) => t.id)
     .sort((a, b) => minutes(a.starts_at) - minutes(b.starts_at));
   return (
@@ -15,7 +15,7 @@ export default function MySchedule({ talks, saved, otherDays, conflictsOf, setSc
           <div key={t.id} className="card">
             <div className="row">
               <span className="time">{hhmm(t.starts_at)}–{hhmm(t.ends_at)}</span>
-              <a className="title" href={`#/talk/${t.id}`}>{t.title}</a>
+              <a className="title" href={`${base}/talk/${t.id}`}>{t.title}</a>
             </div>
             <div className="meta">
               {t.roomName || `${t.room}호`} · <Speaker t={t} /> <AiMark t={t} />

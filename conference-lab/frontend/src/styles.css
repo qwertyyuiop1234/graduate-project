@@ -77,3 +77,37 @@ input[type="email"], input[type="password"], input:not([type]), textarea { font:
 .modal-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, .4); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
 .modal { background: var(--card); border-radius: 12px; padding: 20px; width: min(520px, 100%); }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--navy); color: var(--card); padding: 10px 16px; border-radius: 8px; z-index: 20; }
+
+/* ---------- 관리 화면 · 내 학회 목록 ---------- */
+:root { --danger: #b42318; --dangerbg: #fdecea; }
+@media (prefers-color-scheme: dark) { :root { --danger: #ff8a80; --dangerbg: #3a1c1c; } }
+input[type="date"], input[type="time"], input[type="file"], select { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pagehead { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.grid2, .grid3 { display: grid; gap: 0 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.info.ok { background: var(--okbg); border-color: var(--ok); }
+.prewrap { white-space: pre-wrap; }
+.btn.danger { color: var(--danger); } .btn.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
+.card.conf { display: block; color: var(--fg); } .card.conf:hover { border-color: var(--accent); }
+.joinform { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-top: 12px; } .joinform label { flex: 1; min-width: 200px; margin: 0; }
+.admin .tabs a { flex: 1; text-align: center; padding: 8px; border-radius: 6px; color: var(--muted); }
+.admin .tabs a.on { background: var(--card); color: var(--fg); font-weight: 700; }
+.mlist, .slist { list-style: none; margin: 0; padding: 0; }
+.mrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 10px 12px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; }
+.mrow .who { display: grid; min-width: 0; } .mrow .who span { overflow-wrap: anywhere; }
+.sr-label { margin: 0; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.addform { margin-top: 12px; } .addform h2 { margin-top: 0; }
+.pwlist { margin: 6px 0; padding-left: 18px; } .pwlist code, .joincode { font: 600 15px ui-monospace, Menlo, monospace; }
+.joincode { font-size: 24px; letter-spacing: 4px; margin: 8px 0; }
+.srow { display: flex; gap: 8px; align-items: center; padding: 6px 0; flex-wrap: wrap; } .srow .title { flex: 1; min-width: 160px; }
+.srow.head h2 { margin: 0; } .talkrow { padding-left: 12px; border-left: 2px solid var(--line); }
+.sess { margin: 8px 0 12px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.rowact { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .mrow { grid-template-columns: 1fr auto; } .mrow .who { grid-column: 1 / -1; }
+  .admin .btn, .pagehead .btn, .joinform .btn, .modal .btn { min-height: 44px; }
+  .admin .btn.small { min-height: 40px; padding: 4px 12px; }
+}

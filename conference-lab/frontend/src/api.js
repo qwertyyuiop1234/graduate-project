@@ -1,7 +1,8 @@
 // FastAPI (backend/conflab_api) 호출. 로그인 세션은 httpOnly 쿠키라 credentials만 같이 보낸다.
 // 권한 검사는 서버가 한다 (AGENTS.md §3). 화면은 서버가 준 것만 보여 준다.
 
-export const SLUG = import.meta.env.VITE_CONF_SLUG || "acl2026-fictional";
+// 예전 주소(#/talk/<id>)로 들어오면 이 학회로 보낸다
+export const DEFAULT_SLUG = import.meta.env.VITE_CONF_SLUG || "acl2026-fictional";
 
 export class ApiError extends Error {
   constructor(status, message) {

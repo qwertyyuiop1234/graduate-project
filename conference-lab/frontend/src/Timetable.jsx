@@ -36,7 +36,7 @@ export function StarButton({ id, saved, setSchedule }) {
   );
 }
 
-export default function Timetable({ conf, saved, conflictsOf, setSchedule }) {
+export default function Timetable({ conf, saved, conflictsOf, setSchedule, base }) {
   const tt = conf.timetable;
   return (
     <main>
@@ -48,6 +48,7 @@ export default function Timetable({ conf, saved, conflictsOf, setSchedule }) {
           ))}
         </section>
       )}
+      {tt.rooms.length === 0 && <div className="info">아직 등록된 일정이 없음.</div>}
       <div className="rooms">
         {tt.rooms.map((r) => (
           <section key={r.code} className="room">
@@ -58,7 +59,7 @@ export default function Timetable({ conf, saved, conflictsOf, setSchedule }) {
                 {s.talks.map((t) => {
                   const cf = conflictsOf(t.id).length;
                   return (
-                    <a key={t.id} className={`talk ${t.demo_label ? "realtalk" : ""}`} href={`#/talk/${t.id}`}>
+                    <a key={t.id} className={`talk ${t.demo_label ? "realtalk" : ""}`} href={`${base}/talk/${t.id}`}>
                       <div className="row">
                         <span className="time">{hhmm(t.starts_at)}</span>
                         <span className="title">{t.title}</span>
