@@ -2,16 +2,49 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, dropPending, GIVE_UP, hhmm, keepPending, readPending } from "./api.js";
 import { AI_REASON, AiMark, aiReason, Speaker, StarButton } from "./Timetable.jsx";
 
+// DB 시각(UTC, "YYYY-MM-DD HH:MM:SS" 또는 "…T…")을 이 기기 시간으로
+const localTime = (ts) => {
+  const d = new Date(`${String(ts).replace(" ", "T")}Z`);
+  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+};
+
 const KIND = { idea: "적용 아이디어", condition: "적용 전 확인할 조건·한계", follow_up: "작은 후속 실험" };
 const FEEDBACK = [["useful", "유용함"], ["wrong_evidence", "근거 틀림"], ["irrelevant", "관련 없음"]];
+
+// 슬라이드 이미지가 없는 (가상) 자료는 추출 텍스트 "제목 · 항목 / 항목"을 목업처럼 제목·불릿·차트로 그린다
+const CHART_RE = /^[^:,]+: [\d.]+(, [^:,]+: [\d.]+)+$/;
+function TextSlide({ text, n, failed }) {
+  const fail = failed && <div className="fail">텍스트 추출 실패 · 요약·분석 근거로 쓰지 않음</div>;
+  if (failed || !text) return <div className="slide">{fail}<h4>(텍스트 없음)</h4><span className="no">{n}</span></div>;
+  const parts = text.split(" · ");
+  if (n === 1) {
+    return <div className="slide title-slide"><h4>{parts[0]}</h4><p>{parts.slice(1).join(" · ")}</p><span className="no">{n}</span></div>;
+  }
+  const ci = parts.findIndex((x) => CHART_RE.test(x));
+  if (ci > 0) {
+    const bars = parts[ci].split(", ").map((x) => { const [l, v] = x.split(": "); return [l, Number(v)]; });
+    const max = Math.max(...bars.map((b) => b[1]));
+    return (
+      <div className="slide">
+        <h4>{parts.slice(0, ci).join(" · ")}</h4>
+        <div className="chart">{bars.map(([l, v]) => <div key={l} style={{ height: `${(v / max) * 80}%` }}><em>{v}</em><span>{l}</span></div>)}</div>
+        <div className="chart-cap">{parts.slice(ci + 1).join(" · ")}</div>
+        <span className="no">{n}</span>
+      </div>
+    );
+  }
+  const bullets = parts.slice(1).join(" · ").split(" / ").filter(Boolean);
+  return <div className="slide"><h4>{parts[0]}</h4><ul>{bullets.map((b) => <li key={b}>{b}</li>)}</ul><span className="no">{n}</span></div>;
+}
 
 function Slide({ s, n }) {
   const [broken, setBroken] = useState(false); // 이미지를 못 읽으면 추출 텍스트로 대신 보여 준다
   if (!s) return <div className="slide empty">발표자료 없음</div>;
+  if (!s.image_url) return <TextSlide text={s.text} n={n} failed={s.failed} />;
   return (
-    <div className="slide">
+    <div className={`slide ${broken ? "" : "img-slide"}`}>
       {s.failed && <div className="fail">텍스트 추출 실패 · 요약·분석 근거로 쓰지 않음</div>}
-      {s.image_url && !broken ? <img src={s.image_url} alt={`슬라이드 ${n}`} onError={() => setBroken(true)} />
+      {!broken ? <img src={s.image_url} alt={`슬라이드 ${n}`} onError={() => setBroken(true)} />
         : <pre className="slidetext">{s.text || "(텍스트 없음)"}</pre>}
       <span className="no">{n}</span>
     </div>
@@ -176,7 +209,12 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
                     onClick={() => go(i + 1)} aria-label={`슬라이드 ${i + 1}`}>{s.failed ? "!" : i + 1}</button>
                 ))}
               </div>
-              {evidencePages.size > 0 && <div className="muted small">● 초록 테두리 = 사실의 근거 슬라이드</div>}
+              {(evidencePages.size > 0 || Object.keys(d.notes || {}).length > 0) && (
+                <div className="thumb-key">
+                  {Object.keys(d.notes || {}).length > 0 && <span><i style={{ background: "var(--muted)" }} />내 노트</span>}
+                  {evidencePages.size > 0 && <span><i style={{ background: "var(--fact)" }} />사실의 근거 슬라이드</span>}
+                </div>
+              )}
             </>
           )}
         </section>
@@ -184,9 +222,10 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
         <section className="panel">
           <div className="tabs" role="tablist">
             {[["link", "내 연구 연결"], ["note", "노트"], ["sum", "요약"]].map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}</button>
+              <button key={k} role="tab" aria-selected={tab === k} className={`${tab === k ? "on" : ""} ${k === "link" ? "core" : ""}`} onClick={() => setTab(k)}>{label}</button>
             ))}
           </div>
+          <div className="pbody">
 
           {tab === "link" && (
             !canAI ? (
@@ -206,7 +245,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
               <div>
                 {result.notice && <div className="info warn" role="note"><b>안내</b> · {result.notice}</div>}
                 <div className="ctx done">
-                  분석 맥락 · 연구 프로필 + 슬라이드 노트 {result.included_notes ? "포함" : "제외"} · {result.created_at} · {result.model_id}
+                  분석 맥락 · 연구 프로필 + 슬라이드 노트 {result.included_notes ? "포함" : "제외"} · {localTime(result.created_at)} 생성 · {result.model_id}
                   <button className="link" onClick={() => setD({ ...d, analysis: null })}>다시 설정</button>
                 </div>
                 <h3 className="sec fact">● 발표자료에서 확인한 사실 <span className="muted small">문장마다 출처 슬라이드 · 인용 검증</span></h3>
@@ -253,7 +292,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
                 </label>
               )}
               <label>발표 전체 메모
-                <textarea rows={3} value={memoDraft} onChange={(e) => { setMemoDraft(e.target.value); saveNote(e.target.value, null); }} />
+                <textarea className="memo" rows={3} value={memoDraft} onChange={(e) => { setMemoDraft(e.target.value); saveNote(e.target.value, null); }} />
               </label>
               <h3>저장한 AI 항목</h3>
               {(d.saved_items || []).length === 0 && <div className="muted small">없음</div>}
@@ -279,6 +318,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
                   <div className="info">자료 기반 요약이 아직 없음{t.demo_label ? "" : " (가상 발표 — 요약 데이터 없음)"}.</div>
                 )
           )}
+          </div>
         </section>
       </div>
     </main>

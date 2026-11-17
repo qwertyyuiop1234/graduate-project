@@ -41,6 +41,12 @@ function CreateDialog({ onClose, onCreated }) {
   );
 }
 
+// 카드 왼쪽 위 배지: 영문 약자(ACL 2026 → ACL) 또는 첫 두 글자
+function badgeText(name) {
+  const latin = name.match(/[A-Z]{2,4}/);
+  return latin ? latin[0] : name.replace(/\s/g, "").slice(0, 2);
+}
+
 export default function ConferenceList({ notify }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState("");
@@ -71,18 +77,22 @@ export default function ConferenceList({ notify }) {
 
   return (
     <main>
-      <div className="pagehead">
-        <h1>내 학회</h1>
+      <div className="pagehead landing-h">
+        <div>
+          <h1>내 학회</h1>
+          <p>학회 링크·참가 코드로 들어오거나, 직접 학회를 열 수 있다.</p>
+        </div>
         <button className="btn primary" onClick={() => setCreating(true)}>+ 새 학회 만들기</button>
       </div>
       <ErrorBox error={error} />
       {list && list.length === 0 && <div className="info">아직 속한 학회가 없음. 새 학회를 만들거나 참가 코드로 입장.</div>}
-      <div className="rooms">
+      <div className="conf-grid">
         {(list || []).map((c) => (
-          <a key={c.id} className="card conf" href={`#/c/${c.slug}/`}>
-            <div className="title">{c.name}</div>
-            <div className="meta">{c.start_date} – {c.end_date}{c.venue ? ` · ${c.venue}` : ""}</div>
-            <div className="meta">{c.roles.map((r) => <span key={r} className={`tag ${r === "organizer" ? "ok" : ""}`}>{ROLE_KO[r] || r}</span>)}</div>
+          <a key={c.id} className="card conf conf-card" href={`#/c/${c.slug}/`}>
+            <div className="badge" aria-hidden="true">{badgeText(c.name)}</div>
+            <h3>{c.name}</h3>
+            <div className="meta">{c.start_date} – {c.end_date}{c.venue ? <><br />{c.venue}</> : null}</div>
+            <div className="foot">{c.roles.map((r) => <span key={r} className={`tag ${r === "organizer" ? "mat" : ""}`}>{ROLE_KO[r] || r}</span>)}</div>
           </a>
         ))}
       </div>

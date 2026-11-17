@@ -130,41 +130,50 @@ export default function App() {
     }
   };
 
+  // 휴대폰 폭에서 하단 내비가 있으면 본문 아래 여백을 둔다 (styles.css body.has-bnav)
+  useEffect(() => {
+    document.body.classList.toggle("has-bnav", !!(me && conf));
+  }, [me, conf]);
+
   if (me === undefined) {
     return error ? <div className="info warn">불러오지 못함 · {error} <button className="link" onClick={load}>다시 시도</button></div>
       : <div className="center muted">불러오는 중…</div>;
   }
-  if (me === null) return <Login onDone={load} />;
+  if (me === null) return <><TopBar /><Login onDone={load} /></>;
 
   const ctx = { me, conf, talks, saved, otherDays, conflictsOf, setSchedule, notify, profile: mine?.profile, base };
   const isOrganizer = !!conf?.roles?.includes("organizer");
   return (
     <div className="app">
-      <header className="top">
-        <a className="brand" href="#/">Conference Lab</a>
-        {conf && <a className="badge" href="#/" title="내 학회 목록">{conf.conference.name} ▾</a>}
-        {conf && (
-          <nav>
-            <a className={route.page === "tt" ? "on" : ""} href={`${base}/`}>시간표</a>
-            <a className={route.page === "mine" ? "on" : ""} href={`${base}/mine`}>내 일정 {shown ? `(${shown})` : ""}</a>
+      <TopBar
+        right={(
+          <>
+            {isOrganizer && (
+              <a className={`btn sm ${route.page === "admin" ? "primary" : ""}`} href={`${base}/admin/members`}>관리</a>
+            )}
+            <button className="profile-btn" onClick={() => setShowProfile(true)} aria-label="연구 프로필">
+              <span className="avatar">{(me.name || "?").slice(0, 1)}</span><span className="pname">연구 프로필</span>
+            </button>
+            <button className="btn ghost sm" onClick={async () => {
+              try {
+                await flushPending(me.id); // 못 보낸 노트를 먼저 보내고
+                await api("POST", "/api/logout");
+                clearPending(me.id); // 남은 보관본은 이 브라우저에서 지운다
+                setMe(null);
+              } catch (e) {
+                notify(`로그아웃 실패 · ${e.message}`);
+              }
+            }}>로그아웃</button>
+          </>
+        )}
+        tabs={conf && (
+          <nav className="tabbar" aria-label="학회 메뉴">
+            <a className="tab conf" href="#/" title="내 학회 목록">{conf.conference.name} <span className="chev">▾</span></a>
+            <a className={`tab ${route.page === "tt" || route.page === "talk" ? "on" : ""}`} href={`${base}/`}>시간표</a>
+            <a className={`tab ${route.page === "mine" ? "on" : ""}`} href={`${base}/mine`}>내 일정 {shown ? `(${shown})` : ""}</a>
           </nav>
         )}
-        <span className="grow" />
-        {isOrganizer && (
-          <a className={`btn ${route.page === "admin" ? "primary" : "ghost"}`} href={`${base}/admin/members`}>관리</a>
-        )}
-        <button className="btn ghost" onClick={() => setShowProfile(true)}>연구 프로필</button>
-        <button className="btn ghost" onClick={async () => {
-          try {
-            await flushPending(me.id); // 못 보낸 노트를 먼저 보내고
-            await api("POST", "/api/logout");
-            clearPending(me.id); // 남은 보관본은 이 브라우저에서 지운다
-            setMe(null);
-          } catch (e) {
-            notify(`로그아웃 실패 · ${e.message}`);
-          }
-        }}>로그아웃</button>
-      </header>
+      />
       {error && <main><div className="info warn">불러오지 못함 · {error} <a href="#/">내 학회 목록</a></div></main>}
       {route.page === "home" && <ConferenceList notify={notify} />}
       {conf && route.page === "tt" && <Timetable {...ctx} />}
@@ -177,7 +186,42 @@ export default function App() {
         <ProfileDialog profile={mine?.profile} onClose={() => setShowProfile(false)}
           onSaved={async () => { setShowProfile(false); await refreshMine(); notify("연구 프로필을 저장했어요"); }} />
       )}
+      {conf && (
+        <nav className="bnav" aria-label="하단 메뉴">
+          <a className={route.page === "home" ? "on" : ""} href="#/"><Icon d={ICON.home} /><span>내 학회</span></a>
+          <a className={route.page === "tt" || route.page === "talk" ? "on" : ""} href={`${base}/`}><Icon d={ICON.grid} /><span>시간표</span></a>
+          <a className={route.page === "mine" ? "on" : ""} href={`${base}/mine`}><Icon d={ICON.star} /><span>내 일정</span></a>
+        </nav>
+      )}
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
+  );
+}
+
+// 목업과 같은 선 아이콘 (mockups/index-v3.html ICO)
+const ICON = {
+  home: "M3 10.5 12 3l9 7.5 M5 9.5V21h14V9.5",
+  grid: "M3 4h18v17H3z M3 9h18 M9 4v17 M15 4v17",
+  star: "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z",
+};
+function Icon({ d }) {
+  return (
+    <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+  );
+}
+
+// 목업 상단바: 로고 · 가상 데이터 표시 · 오른쪽 버튼, 아래 학회 탭 줄
+function TopBar({ right, tabs }) {
+  return (
+    <header className="topbar">
+      <div className="topbar-in">
+        <a className="logo" href="#/" aria-label="Conference Lab 내 학회"><span className="logo-mark">CL</span><span className="logo-text">Conference Lab</span></a>
+        <span className="demo-badge"><span className="wide">데모 · </span>가상 데이터</span>
+        <span className="spacer" />
+        {right}
+      </div>
+      {tabs}
+    </header>
   );
 }

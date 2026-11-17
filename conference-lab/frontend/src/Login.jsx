@@ -31,11 +31,12 @@ export default function Login({ onDone }) {
         <label>이메일<input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label>비밀번호<input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         {error && <div className="info warn">{error}</div>}
-        <button className="btn primary" type="submit">로그인</button>
+        <button className="btn primary block" type="submit">로그인</button>
       </form>
       <div className="accounts">
+        <span className="small muted">가상 계정 (누르면 이메일이 입력됨)</span>
         {ACCOUNTS.map(([e, label]) => (
-          <button key={e} type="button" className="btn ghost" onClick={() => setEmail(e)}>{label}</button>
+          <button key={e} type="button" className="btn" onClick={() => setEmail(e)}>{label}<span>{e}</span></button>
         ))}
       </div>
     </main>
