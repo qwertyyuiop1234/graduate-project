@@ -68,7 +68,8 @@ def _talk(conn: sqlite3.Connection, user_id: int, talk_id: int) -> dict:
 
 @app.get("/", include_in_schema=False)
 def page() -> FileResponse:
-    return FileResponse(PAGE)
+    # no-store: the browser must not show an old cached page (e.g. a static server's index.html on the same port)
+    return FileResponse(PAGE, headers={"Cache-Control": "no-store"})
 
 
 # ---------------------------------------------------------------- auth

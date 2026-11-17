@@ -130,3 +130,4 @@ def test_analysis_without_fixture_is_empty(seeded):
 def test_page_is_served(seeded):
     r = TestClient(api.app).get("/")
     assert r.status_code == 200 and "Conference Lab" in r.text
+    assert r.headers["cache-control"] == "no-store"
