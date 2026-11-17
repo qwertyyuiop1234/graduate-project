@@ -62,8 +62,9 @@ export default function MySchedule({ conf, talks, saved, otherDays, conflictsOf,
     }),
   ].sort((a, b) => a.at - b.at);
 
+  // v4로 다시 그리기 전까지 예전 스타일(.legacy) 안에서 그린다
   return (
-    <main>
+    <div className="legacy"><main>
       <div className="page-h">
         <div>
           <h1>내 일정</h1>
@@ -73,6 +74,6 @@ export default function MySchedule({ conf, talks, saved, otherDays, conflictsOf,
       {otherDays > 0 && <div className="info">다른 날 저장한 발표 {otherDays}개는 이 화면(첫날)에 없음</div>}
       {mine.length === 0 && <div className="info">아직 저장한 발표 없음 · 시간표에서 ☆을 눌러 저장</div>}
       <section className="sched">{items.map((x) => x.el)}</section>
-    </main>
+    </main></div>
   );
 }

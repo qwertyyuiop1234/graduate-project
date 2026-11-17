@@ -325,8 +325,9 @@ export default function Timetable({ conf, saved, conflictsOf, setSchedule, base,
     .filter((r) => r.sessions.length && (!room || r.code === room));
   const props = { rooms: shown, commons: tt.common_events, base, saved, conflictsOf, setSchedule, focus };
   const roomName = room && (tt.rooms.find((r) => r.code === room)?.name || `${room}호`);
+  // v4로 다시 그리기 전까지 예전 스타일(.legacy) 안에서 그린다
   return (
-    <main>
+    <div className="legacy"><main>
       <div className="page-h">
         <div><h1>시간표</h1><p>{conf.conference.start_date} · 현지 시간</p></div>
       </div>
@@ -356,6 +357,6 @@ export default function Timetable({ conf, saved, conflictsOf, setSchedule, base,
           {view === "grid" && props.rooms.length > 0 ? <Grid {...props} /> : <Agenda {...props} />}
         </section>
       )}
-    </main>
+    </main></div>
   );
 }

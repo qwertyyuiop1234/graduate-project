@@ -115,8 +115,9 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
   const result = d?.analysis;
   const evidencePages = useMemo(() => new Set((result?.items || []).filter((i) => i.kind === "fact").flatMap((i) => i.pages)), [result]);
 
-  if (!t) return <main><div className="info">발표를 찾을 수 없음</div></main>;
-  if (!d) return <main><div className="center muted">불러오는 중…</div></main>;
+  // v4로 다시 그리기 전까지 예전 스타일(.legacy) 안에서 그린다
+  if (!t) return <div className="legacy"><main><div className="info">발표를 찾을 수 없음</div></main></div>;
+  if (!d) return <div className="legacy"><main><div className="center muted">불러오는 중…</div></main></div>;
 
   const reason = aiReason(t);
   const canAI = d.access === "ok" && !reason;
@@ -284,8 +285,8 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
   );
 
   return (
-    <main>
-      <div className="crumbs"><a href={`${base}/`}>‹ 시간표</a></div>
+    <div className="legacy"><main>
+      <div className="crumbs"><a href={`${base}/timetable`}>‹ 시간표</a></div>
       <div className="talkhead">
         <div>
           <h1>{t.title}</h1>
@@ -461,6 +462,6 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
           </div>
         </section>
       </div>
-    </main>
+    </main></div>
   );
 }

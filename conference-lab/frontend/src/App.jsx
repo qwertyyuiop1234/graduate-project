@@ -1,52 +1,89 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, DEFAULT_SLUG, clearPending, day, flushPending, minutes } from "./api.js";
+// 앱 틀 (v4): 로그인 · 학회 데이터 · 머리줄(휴대폰 48 / 데스크톱 56) · 하단 탭 4칸 · 알림 · 위치 시트 · 연구 프로필.
+// 화면은 모두 같은 ctx를 props로 받는다 (아래 ctx 설명). 공용 컴포넌트는 같은 ctx를 useShell()로 읽는다.
+// 권한 검사는 서버가 한다 (AGENTS.md §3). 화면은 서버가 준 데이터만 보여 준다.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LayerProvider } from "@astryxdesign/core/Layer";
+import { useToast } from "@astryxdesign/core/Toast";
+import { TopNav, TopNavItem } from "@astryxdesign/core/TopNav";
+import { Button } from "@astryxdesign/core/Button";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { DropdownMenu, DropdownMenuDivider, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
+import { api, ApiError, DEFAULT_SLUG, clearPending, flushPending } from "./api.js";
+import { conferencePhase, fmtDay, hhmm, isEnded, isLive, sameDay, syncDemoNow, tsAbs, useClock } from "./now.js";
+import {
+  BottomBarContext, Ico, LocationSheet, ShellContext, conflictGroups, findConflicts, roomLabel, routeOf, useHash, useIsPhone,
+} from "./ui/index.js";
 import Login from "./Login.jsx";
+import Home from "./Home.jsx";
 import Timetable from "./Timetable.jsx";
 import MySchedule from "./MySchedule.jsx";
 import Talk from "./Talk.jsx";
+import Research from "./Research.jsx";
 import ProfileDialog from "./ProfileDialog.jsx";
 import Admin from "./admin/Admin.jsx";
 import ConferenceList from "./admin/ConferenceList.jsx";
 
-// 해시 라우터: #/ (내 학회 목록), #/c/<slug>/ (시간표), #/c/<slug>/mine, #/c/<slug>/talk/<id>, #/c/<slug>/admin/<tab>
-// 예전 주소(#/mine, #/talk/<id>)는 기본 학회 주소로 바꾼다
-function useRoute() {
-  const [hash, setHash] = useState(window.location.hash || "#/");
-  useEffect(() => {
-    const on = () => setHash(window.location.hash || "#/");
-    window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
-  }, []);
-  const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  if (parts[0] === "mine" || parts[0] === "talk") {
-    window.location.replace(`#/c/${DEFAULT_SLUG}/${parts.join("/")}`);
-    return { page: "home", slug: null };
-  }
-  if (parts[0] !== "c" || !parts[1]) return { page: "home", slug: null };
-  const [, slug, page = "tt", arg] = parts;
-  return { slug, page, id: page === "talk" && arg ? Number(arg) : null, tab: page === "admin" ? arg || "members" : null };
-}
+const ST_TOAST = { attend: "내 일정에 추가함 · 참석", material_only: "자료만 저장으로 바꿈" };
+const NAV = [["home", "홈", "home", ""], ["timetable", "시간표", "grid", "timetable"], ["mine", "내 일정", "cal", "mine"], ["research", "내 연구", "user", "research"]];
 
 export default function App() {
+  const phone = useIsPhone();
+  // 휴대폰 하단 탭(60px)을 토스트·떠 있는 층이 가리지 않게
+  return (
+    <LayerProvider inset={phone ? { blockEnd: 64 } : undefined} toast={{ position: phone ? "bottomStart" : "bottomEnd", maxVisible: 3 }}>
+      <Shell phone={phone} />
+    </LayerProvider>
+  );
+}
+
+function Shell({ phone }) {
+  const hash = useHash();
+  const route = routeOf(hash, DEFAULT_SLUG);
   const [me, setMe] = useState(undefined); // undefined = 확인 중, null = 로그인 필요
   const [conf, setConf] = useState(null);
   const [mine, setMine] = useState(null);
   const [error, setError] = useState("");
-  const [showProfile, setShowProfile] = useState(false);
-  const [toast, setToast] = useState({ msg: "", error: false });
-  const route = useRoute();
-
-  // 알림: 화면 낭독기는 늘 있는 상태 영역(.sr)으로 듣는다. 오류는 사라지지 않고 "닫기"를 눌러야 닫힌다
-  const notify = useCallback((msg, tone) => {
-    const error = tone === "error";
-    setToast({ msg, error });
-    window.clearTimeout(window.__toast);
-    if (!error) window.__toast = window.setTimeout(() => setToast({ msg: "", error: false }), 2600);
-  }, []);
-  const closeToast = () => setToast({ msg: "", error: false });
-
+  const [profileMode, setProfileMode] = useState(null); // null | "edit" | "setup"
+  const [loc, setLoc] = useState(null); // 위치 시트 대상 (호실 코드 또는 장소 이름)
+  const [bottomBar, setBottomBar] = useState(null);
+  const [skipping, setSkipping] = useState(false);
+  const firstHash = useRef(window.location.hash || "#/");
+  const skipDone = useRef(false);
+  const setupAsked = useRef(false);
+  const showToast = useToast();
   const slug = route.slug;
   const base = `#/c/${slug}`;
+
+  // 시연 시계 (?now=) 와 예전 주소
+  useEffect(() => {
+    syncDemoNow();
+    if (route.redirect) window.location.replace(route.redirect);
+  }, [hash]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 화면이 바뀌면 맨 위로
+  const pageKey = `${route.page}:${route.slug}:${route.id}`;
+  useEffect(() => { window.scrollTo(0, 0); }, [pageKey]);
+  // 발표 상세의 '‹ 시간표 / ‹ 홈 / ‹ 내 일정' (들어온 곳, §2.1): 발표가 아닌 마지막 화면을 기억한다
+  const lastPage = useRef({ page: "timetable", hash: null });
+  if (["home", "timetable", "mine", "research"].includes(route.page)) lastPage.current = { page: route.page, hash: window.location.hash };
+
+  // 알림: Astryx 토스트. 오류는 닫기를 눌러야 닫힌다. opts.undo가 있으면 [되돌리기], opts.action {label, href|onClick}이면 그 버튼
+  const notify = useCallback((msg, tone, opts = {}) => {
+    const error = tone === "error";
+    let dismiss = () => {};
+    const act = opts.undo ? { label: "되돌리기", onClick: opts.undo } : opts.action || null;
+    const endContent = act ? (
+      <Button size="sm" variant="ghost" label={act.label} href={act.href}
+        onClick={() => { dismiss(); act.onClick?.(); }} />
+    ) : undefined;
+    dismiss = showToast({
+      body: error ? <span className="v4-toast-msg"><Ico name="warn" />{msg}</span> : msg,
+      type: error ? "error" : "info",
+      endContent,
+      autoHideDuration: act ? 8000 : 4000,
+      uniqueID: opts.id,
+    });
+  }, [showToast]);
 
   const load = useCallback(async () => {
     try {
@@ -64,13 +101,13 @@ export default function App() {
       setConf(cv);
       setMine(m);
       if (flushed || stale) {
-        notify(`저장하지 못했던 노트 ${flushed}개를 저장했어요${stale ? ` · ${stale}개는 다른 곳에서 더 새로 써서 버림` : ""}`);
+        notify(`저장하지 못했던 노트 ${flushed}개를 저장함${stale ? ` · ${stale}개는 다른 곳에서 더 새로 써서 버림` : ""}`);
       }
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setMe(null);
       else {
         setConf(null);
-        setError(e.status === 403 ? "이 학회의 멤버가 아니에요. 내 학회 목록에서 참가 코드로 입장할 수 있어요." : e.message);
+        setError(e.status === 403 ? "이 학회의 멤버가 아님 · 내 학회 목록에서 참가 코드로 입장할 수 있음" : e.message);
       }
     }
   }, [notify, slug]);
@@ -92,148 +129,363 @@ export default function App() {
     return () => window.removeEventListener("conflab:session", on);
   }, [load]);
 
-  const refreshMine = async () => {
+  // D1: 처음 #/ 로 들어왔고 학회가 1개면 학회 목록을 건너뛰고 그 학회 홈으로 (메뉴로 목록을 연 경우는 그대로)
+  useEffect(() => {
+    if (!me || route.page !== "list" || skipDone.current) return;
+    skipDone.current = true;
+    const first = routeOf(firstHash.current, DEFAULT_SLUG);
+    const asked = (q) => Object.keys(q).some((k) => k !== "now"); // ?join=1 · ?create=1 처럼 목록에서 할 일이 있으면 건너뛰지 않음
+    if (first.page !== "list" || asked(first.query) || asked(route.query)) return;
+    setSkipping(true);
+    api("GET", "/api/conferences").then((list) => {
+      if (list.length === 1) window.location.replace(`#/c/${list[0].slug}/`);
+    }).catch(() => {}).finally(() => setSkipping(false));
+  }, [me, route.page]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (route.page !== "list") skipDone.current = true; }, [route.page]);
+
+  const refreshMine = useCallback(async () => {
+    if (!slug) return;
     try {
       setMine(await api("GET", `/api/conferences/${slug}/mine`));
     } catch (e) {
       notify(`불러오지 못함 · ${e.message}`, "error");
     }
-  };
+  }, [notify, slug]);
 
-  const talks = {};
-  if (conf) {
-    for (const r of conf.timetable.rooms)
-      for (const s of r.sessions)
-        for (const t of s.talks) talks[t.id] = { ...t, room: r.code, roomName: r.name, session: s.name };
-  }
-  const saved = new Map((mine?.schedule || []).map((s) => [s.talk_id, s.status]));
-
-  // 같은 날 다른 방의 "참석" 발표와 시간이 겹치면 충돌 ("자료만 저장"은 충돌로 보지 않는다)
-  const conflictsOf = (id) => {
-    const t = talks[id];
-    if (!t || saved.get(id) !== "attend") return [];
-    return [...saved]
-      .filter(([o, st]) => o !== id && st === "attend" && talks[o] && talks[o].room !== t.room)
-      .map(([o]) => talks[o])
-      .filter((o) => day(o.starts_at) === day(t.starts_at)
-        && minutes(o.starts_at) < minutes(t.ends_at) && minutes(t.starts_at) < minutes(o.ends_at));
-  };
+  // ---------------------------------------------------------------- 학회 데이터 파생값
+  const clock = useClock(conf?.conference?.timezone);
+  const rooms = useMemo(() => conf?.timetable?.rooms || [], [conf]);
+  const commons = useMemo(() => conf?.timetable?.common_events || [], [conf]);
+  const talks = useMemo(() => {
+    const out = {};
+    for (const r of rooms) {
+      for (const s of r.sessions) {
+        for (const t of s.talks) {
+          out[t.id] = { ...t, room: r.code, roomName: r.name, roomFloor: r.floor, roomTrack: r.track, roomId: r.id, session: s.name, sessionId: s.id };
+        }
+      }
+    }
+    return out;
+  }, [rooms]);
+  const talkList = useMemo(() => Object.values(talks)
+    .sort((a, b) => tsAbs(a.starts_at) - tsAbs(b.starts_at) || String(a.room).localeCompare(String(b.room))), [talks]);
+  const saved = useMemo(() => new Map((mine?.schedule || []).map((s) => [s.talk_id, s.status])), [mine]);
+  const savedRef = useRef(saved); // 되돌리기처럼 나중에 부르는 함수가 최신 상태를 보게
+  savedRef.current = saved;
+  const conflicts = useMemo(() => findConflicts(talks, saved), [talks, saved]);
+  const groups = useMemo(() => conflictGroups(talks, saved, conflicts), [talks, saved, conflicts]);
+  const recs = useMemo(() => new Map((mine?.recommendations?.items || []).map((it) => [it.talk_id, { ...it, ai: it.reason_source === "ai" }])), [mine]);
   // 시간표는 첫날만 불러온다. 다른 날 저장한 발표는 개수만 알린다
   const shown = [...saved.keys()].filter((id) => talks[id]).length;
   const otherDays = saved.size - shown;
+  const conflictsOf = useCallback((id) => conflicts.get(id) || [], [conflicts]);
+  const recOf = useCallback((id) => recs.get(id) || null, [recs]);
 
-  const setSchedule = async (id, status) => {
+  // 오늘 내 일정: 진행 중 · 다음(겹침이면 묶음) · 끝난 것
+  const myDay = useMemo(() => {
+    const attendToday = talkList.filter((t) => saved.get(t.id) === "attend" && sameDay(t.starts_at, clock));
+    const live = attendToday.find((t) => isLive(t, clock)) || null;
+    const first = attendToday.find((t) => tsAbs(t.starts_at) > clock.abs) || null;
+    let next = null;
+    if (first) {
+      const items = [first, ...(conflicts.get(first.id) || [])]
+        .filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i)
+        .sort((a, b) => String(a.room).localeCompare(String(b.room)));
+      next = { start: first.starts_at, end: items.reduce((e, t) => (tsAbs(t.ends_at) > tsAbs(e) ? t.ends_at : e), first.ends_at),
+        items, conflict: items.length > 1 };
+    }
+    const ended = talkList.filter((t) => saved.has(t.id) && isEnded(t, clock));
+    return { live, next, ended, attendToday };
+  }, [talkList, saved, clock, conflicts]);
+
+  // ---------------------------------------------------------------- 내 일정 바꾸기
+  const applyLocal = (changes) => setMine((m) => {
+    if (!m) return m;
+    let sch = [...(m.schedule || [])];
+    for (const [id, st] of changes) {
+      sch = sch.filter((s) => s.talk_id !== id);
+      if (st) sch.push({ talk_id: id, status: st });
+    }
+    return { ...m, schedule: sch };
+  });
+  const putStatus = (id, st) => (st ? api("PUT", `/api/schedule/${id}`, { status: st }) : api("DELETE", `/api/schedule/${id}`));
+
+  // 상태 바꾸기: status = "attend" | "material_only" | null(빼기). 빼면 [되돌리기]. 성공하면 true
+  const setSchedule = useCallback(async (id, status, opts = {}) => {
+    const prev = savedRef.current.get(id) || null;
+    if (prev === (status || null)) return true;
+    applyLocal([[id, status || null]]);
     try {
-      if (status) await api("PUT", `/api/schedule/${id}`, { status });
-      else await api("DELETE", `/api/schedule/${id}`);
+      await putStatus(id, status || null);
       await refreshMine();
-      notify(status ? (status === "attend" ? "내 일정에 저장했어요" : "자료만 저장했어요") : "내 일정에서 뺐어요");
+      if (!opts.quiet) {
+        if (!status) notify("내 일정에서 뺌", undefined, { undo: () => setSchedule(id, prev, { quiet: true }) });
+        else notify(prev === "material_only" && status === "attend" ? "참석으로 바꿈" : ST_TOAST[status]);
+      }
+      return true;
     } catch (e) {
-      notify(`저장 실패 · ${e.message}`, "error");
+      await refreshMine();
+      notify("바꾸지 못함 · 다시 시도", "error");
+      return false;
+    }
+  }, [refreshMine, notify]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 겹침 해결 (D25): 이 발표만 참석, 겹치는 '참석' 발표는 '자료만 저장'. [되돌리기]
+  const attendOnly = useCallback(async (id) => {
+    const t = talks[id];
+    if (!t) return false;
+    const saved = savedRef.current;
+    const others = findConflicts(talks, new Map([...saved, [id, "attend"]])).get(id) || [];
+    const changes = [[id, "attend"], ...others.map((o) => [o.id, "material_only"])];
+    const before = changes.map(([tid]) => [tid, saved.get(tid) || null]);
+    applyLocal(changes);
+    try {
+      for (const [tid, st] of changes) if ((saved.get(tid) || null) !== st) await putStatus(tid, st);
+      await refreshMine();
+      const restore = async () => {
+        applyLocal(before);
+        try {
+          for (const [tid, st] of before) await putStatus(tid, st);
+        } catch {
+          notify("되돌리지 못함 · 다시 시도", "error");
+        }
+        await refreshMine();
+      };
+      notify(`${t.room}호만 참석함${others.length ? ` · ${others.map((o) => `${o.room}호`).join("·")}는 자료만 저장` : ""}`, undefined, { undo: restore });
+      return true;
+    } catch {
+      await refreshMine();
+      notify("바꾸지 못함 · 다시 시도", "error");
+      return false;
+    }
+  }, [talks, refreshMine, notify]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 추천에서 빼기 ('관심 없음', 평가 데이터로 남음)
+  const dismissRec = useCallback(async (id) => {
+    try {
+      await api("POST", `/api/recommendations/${id}/dismiss`);
+      await refreshMine();
+      notify("추천에서 뺌 · 관심 없음으로 기록함");
+      return true;
+    } catch (e) {
+      notify(`기록하지 못함 · ${e.message}`, "error");
+      return false;
+    }
+  }, [refreshMine, notify]);
+
+  const logout = async () => {
+    try {
+      await flushPending(me.id); // 못 보낸 노트를 먼저 보내고
+      await api("POST", "/api/logout");
+      clearPending(me.id); // 남은 보관본은 이 브라우저에서 지운다
+      setMe(null);
+      setConf(null);
+      setMine(null);
+    } catch (e) {
+      notify(`로그아웃하지 못함 · ${e.message}`, "error");
     }
   };
 
-  // 휴대폰 폭에서 하단 내비가 있으면 본문 아래 여백을 둔다 (styles.css body.has-bnav)
+  // §2.2: 연구 프로필이 없으면 처음 한 번 입력 창 ('나중에 입력' 가능, 이 탭에서는 다시 묻지 않음)
   useEffect(() => {
-    document.body.classList.toggle("has-bnav", !!(me && conf));
-  }, [me, conf]);
+    if (!me || !mine || mine.profile || setupAsked.current || route.page !== "home") return;
+    setupAsked.current = true;
+    let later = false;
+    try { later = window.sessionStorage.getItem(`conflab:profile-later:${me.id}`) === "1"; } catch { /* 없음 */ }
+    if (!later) setProfileMode("setup");
+  }, [me, mine, route.page]);
 
-  if (me === undefined) {
-    return error ? <div className="info warn">불러오지 못함 · {error} <button className="link" onClick={load}>다시 시도</button></div>
-      : <div className="center muted">불러오는 중…</div>;
-  }
-  if (me === null) return <><TopBar /><Login onDone={load} /></>;
-
-  const ctx = { me, conf, talks, saved, otherDays, conflictsOf, setSchedule, notify, profile: mine?.profile, base, mine, refreshMine, openProfile: () => setShowProfile(true) };
+  const fictional = !!conf && (!!conf.conference.is_fictional || /\(가상\)/.test(conf.conference.name || ""));
+  const BACK_LABEL = { home: "홈", timetable: "시간표", mine: "내 일정", research: "내 연구" };
+  const back = lastPage.current;
+  const backTo = { page: back.page, label: BACK_LABEL[back.page], href: back.hash || `${base}/timetable` };
+  const phase = conf ? conferencePhase(conf.conference, clock) : null;
   const isOrganizer = !!conf?.roles?.includes("organizer");
-  const onTt = route.page === "tt" || route.page === "talk";
+
+  const ctx = conf && me ? {
+    me, conf, mine, profile: mine?.profile || null, slug, base, route, query: route.query,
+    talks, talkList, rooms, commons, saved, otherDays, conflictsOf, conflictGroups: groups, recOf,
+    clock, phase, myDay, fictional, isOrganizer, isPhone: phone, backTo,
+    setSchedule, attendOnly, dismissRec, notify, refreshMine, reload: load,
+    openProfile: () => setProfileMode("edit"), openLocation: (target) => setLoc(target ?? null), logout,
+  } : null;
+
+  // ---------------------------------------------------------------- 그리기
+  if (me === undefined) {
+    return error ? (
+      <main className="v4-main"><Banner status="error" title={`불러오지 못함 · ${error}`} endContent={<Button size="sm" label="다시 시도" onClick={load} />} /></main>
+    ) : <div className="v4-center" role="status" aria-label="불러오는 중"><Spinner size="lg" /></div>;
+  }
+  if (me === null) return <Login onDone={load} />;
+
+  const page = route.page;
+  const pill = ctx && ["timetable", "mine", "research"].includes(page) ? <NextPill ctx={ctx} /> : null;
+  // 시연 시계가 켜져 있으면 늘 보여 준다 (실제 시각처럼 보이지 않게). 휴대폰은 폭이 좁아 '시연 10:52'로 줄인다
+  const demoTag = ctx?.clock.demo ? (
+    <span className="v4-demo" role="note" aria-label={`시연 시각 ${ctx.clock.hhmm} · 실제 시각이 아님`} title="실제 시각이 아니라 시연용으로 고정한 시각">
+      <Ico name="clock" /><span aria-hidden="true">{phone ? "시연" : "시연 시각"} {ctx.clock.hhmm}</span>
+    </span>
+  ) : null;
+  const showHeader = !(phone && page === "talk" && ctx); // 휴대폰 발표 상세는 화면이 앱바를 그린다 (D16)
+
+  let body = null;
+  if (page === "list") body = skipping ? <div className="v4-center" role="status" aria-label="불러오는 중"><Spinner size="lg" /></div> : <ConferenceList notify={notify} />;
+  else if (page === "notfound") body = <main className="v4-main"><Banner status="warning" title="없는 주소임" endContent={<Button size="sm" label="내 학회 목록" href="#/" />} /></main>;
+  else if (error) body = <main className="v4-main"><Banner status="error" title={`불러오지 못함 · ${error}`} endContent={<Button size="sm" label="내 학회 목록" href="#/" />} /></main>;
+  else if (!ctx) body = <div className="v4-center" role="status" aria-label="불러오는 중"><Spinner size="lg" /></div>;
+  else if (page === "home") body = <Home {...ctx} />;
+  else if (page === "timetable") body = <Timetable {...ctx} />;
+  else if (page === "mine") body = <MySchedule {...ctx} />;
+  else if (page === "research") body = <Research {...ctx} />;
+  else if (page === "talk") body = <Talk key={`${me.id}:${route.id}`} talkId={route.id} tab={route.tab} {...ctx} />;
+  else if (page === "admin") {
+    body = <div className="legacy"><Admin slug={slug} tab={route.adminTab} isOrganizer={isOrganizer} notify={notify} onChanged={load} base={base} /></div>;
+  }
+
+  const confMenu = <ConfMenu conf={conf} />;
+  const acctMenu = <AccountMenu me={me} ctx={ctx} base={base} isOrganizer={isOrganizer} onProfile={() => setProfileMode("edit")} onLogout={logout} phone={phone} />;
+  const navOn = (k) => (page === k ? "page" : undefined);
+
   return (
-    <div className="app">
-      <TopBar
-        right={(
-          <>
-            {isOrganizer && (
-              <a className={`btn sm ${route.page === "admin" ? "primary" : ""}`} href={`${base}/admin/members`}
-                aria-current={route.page === "admin" ? "page" : undefined}>관리</a>
-            )}
-            <button className="profile-btn" onClick={() => setShowProfile(true)} aria-label="연구 프로필">
-              <span className="avatar">{(me.name || "?").slice(0, 1)}</span><span className="pname">연구 프로필</span>
-            </button>
-            <button className="btn ghost sm" onClick={async () => {
-              try {
-                await flushPending(me.id); // 못 보낸 노트를 먼저 보내고
-                await api("POST", "/api/logout");
-                clearPending(me.id); // 남은 보관본은 이 브라우저에서 지운다
-                setMe(null);
-              } catch (e) {
-                notify(`로그아웃 실패 · ${e.message}`, "error");
-              }
-            }}>로그아웃</button>
-          </>
-        )}
-        tabs={conf && (
-          <nav className="tabbar" aria-label="학회 메뉴">
-            <a className="tab conf" href="#/" title="내 학회 목록">{conf.conference.name} <span className="chev">▾</span></a>
-            <a className={`tab ${onTt ? "on" : ""}`} href={`${base}/`} aria-current={onTt ? "page" : undefined}>시간표</a>
-            <a className={`tab ${route.page === "mine" ? "on" : ""}`} href={`${base}/mine`}
-              aria-current={route.page === "mine" ? "page" : undefined}>내 일정 {shown ? `(${shown})` : ""}</a>
+    <ShellContext value={ctx}>
+      <BottomBarContext value={setBottomBar}>
+        <button type="button" className="v4-skip" onClick={() => { const m = document.querySelector("main"); if (m) { m.setAttribute("tabindex", "-1"); m.focus(); } }}>
+          본문으로 건너뛰기
+        </button>
+        {showHeader && (phone ? (
+          <header className="v4-hdr">
+            <div className="v4-hdr-l">{ctx ? confMenu : <a className="v4-confbtn" href="#/">Conference Lab</a>}</div>
+            <div className="v4-hdr-r">
+              {demoTag}
+              {ctx && page === "home" && <span className="v4-hdr-time">{fmtDay(ctx.clock.day, "short")}{ctx.clock.demo ? "" : ` ${ctx.clock.hhmm}`}</span>}
+              {pill}
+              {(!ctx || page === "admin") && acctMenu}
+            </div>
+          </header>
+        ) : (
+          <header className="v4-dhdr">
+            <div className="v4-dhdr-in">
+              <TopNav label="주 메뉴"
+                heading={(
+                  <div className="v4-brand">
+                    <a className="v4-logo" href={ctx ? `${base}/` : "#/"} aria-label="Conference Lab 홈">CL</a>
+                    {ctx ? confMenu : <span className="v4-brand-name">Conference Lab</span>}
+                  </div>
+                )}
+                startContent={ctx ? (
+                  <div className="v4-dtabs">
+                    {NAV.map(([k, label, , path]) => (
+                      <TopNavItem key={k} className="v4-dtab" label={label} href={`${base}/${path}`} isSelected={page === k} />
+                    ))}
+                  </div>
+                ) : null}
+                endContent={(
+                  <div className="v4-hdr-end">
+                    {page !== "talk" && pill}
+                    {demoTag}
+                    {fictional && <span className="v4-fict">가상 데이터</span>}
+                    {acctMenu}
+                  </div>
+                )} />
+            </div>
+          </header>
+        ))}
+
+        {body}
+
+        {phone && ctx && page !== "admin" && (bottomBar ? <div className="v4-bbar">{bottomBar}</div> : (
+          <nav className="v4-bnav" aria-label="주 메뉴">
+            {NAV.map(([k, label, ic, path]) => (
+              <a key={k} href={`${base}/${path}`} aria-current={navOn(k)}><Ico name={ic} size={24} /><span>{label}</span></a>
+            ))}
           </nav>
-        )}
-      />
-      {error && <main><div className="info warn">불러오지 못함 · {error} <a href="#/">내 학회 목록</a></div></main>}
-      {route.page === "home" && <ConferenceList notify={notify} />}
-      {conf && route.page === "tt" && <Timetable {...ctx} />}
-      {conf && route.page === "mine" && <MySchedule {...ctx} />}
-      {conf && route.page === "talk" && route.id && <Talk key={`${me.id}:${route.id}`} talkId={route.id} {...ctx} />}
-      {conf && route.page === "admin" && (
-        <Admin slug={slug} tab={route.tab} isOrganizer={isOrganizer} notify={notify} onChanged={load} base={base} />
-      )}
-      {showProfile && (
-        <ProfileDialog profile={mine?.profile} onClose={() => setShowProfile(false)}
-          onSaved={async () => { setShowProfile(false); await refreshMine(); notify("연구 프로필을 저장했어요"); }} />
-      )}
-      {conf && (
-        <nav className="bnav" aria-label="하단 메뉴">
-          <a className={route.page === "home" ? "on" : ""} href="#/" aria-current={route.page === "home" ? "page" : undefined}><Icon d={ICON.home} /><span>내 학회</span></a>
-          <a className={onTt ? "on" : ""} href={`${base}/`} aria-current={onTt ? "page" : undefined}><Icon d={ICON.grid} /><span>시간표</span></a>
-          <a className={route.page === "mine" ? "on" : ""} href={`${base}/mine`} aria-current={route.page === "mine" ? "page" : undefined}><Icon d={ICON.star} /><span>내 일정</span></a>
-        </nav>
-      )}
-      <div className="sr" role="status">{toast.msg}</div>
-      {toast.msg && (
-        <div className={`toast ${toast.error ? "error" : ""}`}>
-          <span>{toast.msg}</span>
-          {toast.error && <button className="link" onClick={closeToast}>닫기</button>}
-        </div>
-      )}
-    </div>
+        ))}
+
+        {ctx && <LocationSheet target={loc} onClose={() => setLoc(null)} ctx={ctx} />}
+        <ProfileDialog isOpen={!!profileMode} mode={profileMode || "edit"} profile={mine?.profile}
+          onClose={() => {
+            if (profileMode === "setup") {
+              try { window.sessionStorage.setItem(`conflab:profile-later:${me.id}`, "1"); } catch { /* 없음 */ }
+            }
+            setProfileMode(null);
+          }}
+          onSaved={async () => { setProfileMode(null); await refreshMine(); notify("프로필 저장함"); }} />
+      </BottomBarContext>
+    </ShellContext>
   );
 }
 
-// 목업과 같은 선 아이콘 (mockups/index-v3.html ICO)
-const ICON = {
-  home: "M3 10.5 12 3l9 7.5 M5 9.5V21h14V9.5",
-  grid: "M3 4h18v17H3z M3 9h18 M9 4v17 M15 4v17",
-  star: "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z",
-};
-function Icon({ d }) {
+// ---------------------------------------------------------------- 머리줄 조각
+
+/** 학회 이름 ▾ 메뉴: 내 학회 목록 · 참가 코드로 입장 · 학회 만들기 */
+function ConfMenu({ conf }) {
+  const name = conf?.conference?.name || "";
+  // '(가상)'은 잘리지 않는 접미사 (D5): 앞부분만 말줄임
+  const [, stem, suffix] = name.match(/^(.*?)(\s*\(가상\))?$/) || [null, name, ""];
   return (
-    <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+    <DropdownMenu alignment="start" menuWidth={240}
+      renderTrigger={(p) => (
+        <button {...p} type="button" className="v4-confbtn" aria-label={`${name}, 학회 메뉴`}>
+          <span className="v4-confbtn-name"><span className="v4-trunc">{stem}</span>{suffix && <span className="v4-nw">&nbsp;(가상)</span>}</span>
+          <Ico name="chevD" />
+        </button>
+      )}>
+      <DropdownMenuItem label="내 학회 목록" href="#/" />
+      <DropdownMenuItem label="참가 코드로 입장" href="#/?join=1" />
+      <DropdownMenuDivider />
+      <DropdownMenuItem label="학회 만들기 (주최자)" href="#/?create=1" />
+    </DropdownMenu>
   );
 }
 
-// 목업 상단바: 로고 · 가상 데이터 표시 · 오른쪽 버튼, 아래 학회 탭 줄
-function TopBar({ right, tabs }) {
+/** 계정 ▾ 메뉴: 연구 프로필 · 관리(주최자) · 로그아웃 */
+function AccountMenu({ me, ctx, base, isOrganizer, onProfile, onLogout, phone }) {
+  const name = me?.name || "계정";
   return (
-    <header className="topbar">
-      <div className="topbar-in">
-        <a className="logo" href="#/" aria-label="Conference Lab 내 학회"><span className="logo-mark">CL</span><span className="logo-text">Conference Lab</span></a>
-        <span className="demo-badge"><span className="wide">데모 · </span>가상 데이터</span>
-        <span className="spacer" />
-        {right}
-      </div>
-      {tabs}
-    </header>
+    <DropdownMenu alignment="end" menuWidth={220}
+      header={<p className="v4-t-meta v4-ink2" style={{ margin: 0, padding: "8px 12px 4px" }}>{name} · {me?.email}</p>}
+      renderTrigger={(p) => (
+        <button {...p} type="button" className="v4-acct" aria-label={`계정 메뉴: ${name}`}>
+          <span className="v4-av" aria-hidden="true">{name.slice(0, 1)}</span>
+          {!phone && <span>{name}</span>}
+          <Ico name="chevD" />
+        </button>
+      )}>
+      {ctx && <DropdownMenuItem label="연구 프로필" onClick={onProfile} />}
+      {ctx && <DropdownMenuItem label="내 연구" href={`${base}/research`} />}
+      {isOrganizer && <DropdownMenuItem label="관리" href={`${base}/admin/members`} />}
+      <DropdownMenuItem label="내 학회 목록" href="#/" />
+      <DropdownMenuDivider />
+      <DropdownMenuItem label="로그아웃" onClick={onLogout} />
+    </DropdownMenu>
+  );
+}
+
+/** 다음 내 발표 알약 (D4): 다음 · 겹침 · 없음 · 학회 전 · 학회 끝남 */
+function NextPill({ ctx }) {
+  const { phase, myDay, base, conf } = ctx;
+  if (phase.phase === "before") {
+    const first = conf.timetable.common_events[0]?.starts_at || ctx.talkList[0]?.starts_at;
+    return (
+      <a className="v4-pill" href={`${base}/mine`} aria-label={`학회 ${fmtDay(conf.conference.start_date)} 시작, 내 일정 보기`}>
+        <span className="v4-pill-t">{fmtDay(conf.conference.start_date)} 시작{first ? ` ${hhmm(first)}` : ""}</span><Ico name="chevR" />
+      </a>
+    );
+  }
+  if (phase.phase === "after") return <span className="v4-pill v4-pill--plain">학회 끝남</span>;
+  const g = myDay.next;
+  if (!g) return <span className="v4-pill v4-pill--plain">오늘 남은 내 발표 없음</span>;
+  if (g.conflict) {
+    return (
+      <a className="v4-pill v4-pill--conflict" href={`${base}/mine`} aria-label={`${hhmm(g.start)} 겹침, 내 일정에서 하나 고르기`}>
+        <Ico name="warn" /><span className="v4-pill-t">{hhmm(g.start)} 겹침</span><Ico name="chevR" />
+      </a>
+    );
+  }
+  const t = g.items[0];
+  return (
+    <a className="v4-pill" href={`${base}/talk/${t.id}`} aria-label={`다음 내 발표 ${hhmm(t.starts_at)}, ${roomLabel(t)}, ${t.title}`}>
+      <span className="v4-pill-t">다음 {hhmm(t.starts_at)} · {roomLabel(t)}</span><Ico name="chevR" />
+    </a>
   );
 }
