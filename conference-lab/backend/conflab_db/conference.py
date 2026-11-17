@@ -84,6 +84,8 @@ def add_room(conn: sqlite3.Connection, actor_id: int, conference_id: int, *, cod
              floor: str | None = None, track: str | None = None, location_note: str | None = None) -> dict:
     get_conference(conn, conference_id)
     auth.require_role(conn, actor_id, conference_id, "organizer")
+    if not (code or "").strip():
+        raise ValidationError("room code is required")
     room_id = _q.insert(
         conn, "INSERT INTO room(conference_id, code, name, floor, track, location_note) VALUES (?, ?, ?, ?, ?, ?)",
         (conference_id, code, name, floor, track, location_note))
@@ -374,3 +376,9 @@ def schedule(conn: sqlite3.Connection, conference_id: int) -> dict:
                 (s["id"],))
     events = _q.many(conn, "SELECT * FROM common_event WHERE conference_id = ? ORDER BY starts_at", (conference_id,))
     return {"conference": conf, "rooms": rooms, "common_events": events}
+
+
+def conference_id_of(conn: sqlite3.Connection, kind: str, row_id: int) -> int:
+    """Which conference a room, session, talk, or common event belongs to."""
+    row, _ = _target(conn, kind, row_id)
+    return row["conference_id"]

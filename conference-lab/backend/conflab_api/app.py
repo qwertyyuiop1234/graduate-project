@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from conflab_db import analysis, auth, conference, demo, log, material, open_db, personal
 from conflab_db.errors import AuthError, Conflict, NotFound, PermissionDenied, ValidationError
 
-from . import mock_analysis, real_analysis
+from . import admin, mock_analysis, real_analysis
 
 DB_PATH = os.environ.get("CONFLAB_DB", "data.nosync/conflab.db")
 PAGE = Path(__file__).resolve().parents[2] / "mockups" / "index-v3.html"
@@ -65,6 +65,10 @@ def _talk(conn: sqlite3.Connection, user_id: int, talk_id: int) -> dict:
     t = conference.get_talk(conn, talk_id)
     _member(conn, user_id, t["conference_id"])
     return t
+
+
+# 내 학회 목록·새 학회·참가 코드, 주최자 관리 API (admin.py)
+app.include_router(admin.build_router(db, current_user))
 
 
 # ---------------------------------------------------------------- page
