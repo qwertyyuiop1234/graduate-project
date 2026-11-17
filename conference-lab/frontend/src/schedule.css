@@ -1,0 +1,95 @@
+/* 내 일정 (MySchedule.jsx). 클래스 접두사 sch-. 색·크기는 테마 토큰만 쓴다 (--v4-*, Astryx --color-* 등).
+   휴대폰: 제목 · 요약 · 날짜 → 시간순 목록. 데스크톱(900+): 왼쪽 7칸 목록(최대 760) · 오른쪽 5칸 위치 패널(머리줄 아래 붙음) (§3.5) */
+.sch-page p { margin: 0; }
+.sch-grid { min-width: 0; }
+.sch-l { min-width: 0; max-width: 760px; }
+@media (min-width: 900px) {
+  .sch-grid.has-side { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px; align-items: start; }
+  .sch-r { position: sticky; top: calc(var(--v4-header-desk) + 16px); }
+}
+
+/* 머리: 제목 · 요약 · 날짜 */
+.sch-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 12px; }
+.sch-head h1 { margin: 0; }
+.sch-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
+.sch-head .astryx-segmented-control, .sch-head [role="radiogroup"] { margin-top: 8px; }
+
+/* 목록 */
+.sch-list { display: flex; flex-direction: column; gap: 8px; }
+.sch-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; border-radius: var(--v4-r-card);
+  background: var(--v4-surface); border: 1px solid var(--v4-line); color: var(--v4-ink-2); font-size: 13px; line-height: 18px; font-weight: 500; }
+.sch-empty .v4-ic { vertical-align: -3px; }
+
+/* 공통 일정: 회색 띠 */
+.sch-band { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 44px; padding: 10px 14px; border-radius: var(--v4-r-btn);
+  background: var(--v4-band); font-size: 15px; line-height: 22px; color: var(--v4-ink); }
+.sch-band-t { font-size: 13px; font-weight: 700; }
+.sch-band-n { min-width: 0; }
+.sch-band-end, .sch-band .v4-now { margin-left: auto; }
+.sch-band-end { color: var(--v4-ink-2); }
+
+/* 발표 줄: 줄 전체가 제목 링크 (버튼은 그 위에 따로) */
+.sch-row { position: relative; display: grid; grid-template-columns: minmax(44px, max-content) minmax(0, 1fr); gap: 0 8px; padding: 12px 10px 4px 12px;
+  border-radius: var(--v4-r-card); background: var(--v4-surface); border: 1px solid var(--v4-line); }
+.sch-tm { font-size: 15px; line-height: 22px; font-weight: 700; color: var(--v4-ink); white-space: nowrap; }
+.sch-row.is-past .sch-tm { color: var(--v4-ink-3); }
+.sch-main { min-width: 0; }
+.sch-ttl { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 15px; line-height: 22px;
+  font-weight: 600; color: var(--v4-ink); text-decoration: none; }
+.sch-ttl::after { content: ""; position: absolute; inset: 0; border-radius: var(--v4-r-card); }
+.sch-ttl:focus-visible { outline: none; }
+.sch-row:has(.sch-ttl:focus-visible) { outline: 2px solid var(--v4-accent); outline-offset: 2px; }
+.sch-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 2px; }
+.sch-mi { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.sch-sep { color: var(--v4-ink-3); margin-right: 4px; }
+.sch-note { display: inline-flex; align-items: center; gap: 3px; }
+.sch-acts { position: relative; z-index: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 44px; margin-top: 4px; padding-bottom: 4px; }
+.sch-acts > * { position: relative; z-index: 1; }
+.sch-grow { flex: 1 1 0; min-width: 0; }
+.sch-conn { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; color: var(--v4-accent); font-size: 13px; line-height: 18px;
+  font-weight: 600; text-decoration: none; }
+.sch-btn-in { display: inline-flex; align-items: center; gap: 2px; }
+.sch-meta .v4-marks { gap: 2px 8px; }
+
+/* '● 지금 10:52' 선 */
+.sch-now { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.sch-now::before { content: ""; width: 12px; height: 2px; background: var(--v4-ink); }
+.sch-now::after { content: ""; flex: 1; height: 2px; background: var(--v4-ink); }
+
+/* 이동 안내 */
+.sch-move { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
+
+/* 겹침 묶음: 빨간 왼쪽 막대 (D25) */
+.sch-cg { padding: 12px 12px 4px; border-radius: 0 var(--v4-r-card) var(--v4-r-card) 0; border-left: 4px solid var(--v4-conflict); background: var(--v4-surface);
+  box-shadow: inset 0 1px 0 var(--v4-line), inset 0 -1px 0 var(--v4-line), inset -1px 0 0 var(--v4-line); }
+.sch-cg-h { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--v4-conflict); }
+.sch-cg-h .v4-ic { margin-top: 1px; }
+.sch-ch { position: relative; padding: 4px 0 8px; }
+.sch-ch + .sch-ch { border-top: 1px solid var(--v4-line); }
+.sch-ch-top { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; min-height: 44px; }
+.sch-ch-top .v4-roombadge { padding-left: 0; }
+.sch-ch-top > .v4-roombadge, .sch-ch-top > button, .sch-ch-top > a { position: relative; z-index: 1; }
+.sch-ch-ttl { display: flex; min-width: 0; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--v4-ink); text-decoration: none; }
+.sch-ch-ttl::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+.sch-ch-ttl:focus-visible { outline: none; }
+.sch-ch:has(.sch-ch-ttl:focus-visible) { outline: 2px solid var(--v4-accent); outline-offset: 2px; border-radius: 8px; }
+.sch-ch-real { display: flex; align-items: center; min-height: 24px; margin-top: 4px; }
+
+/* 데스크톱 위치 패널 (D14) */
+.sch-loc { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 16px; background: var(--v4-surface);
+  border: 1px solid var(--v4-line); border-radius: var(--v4-r-card); }
+.sch-loc h2 { margin: 0; }
+.sch-loc > [role="radiogroup"] { align-self: flex-start; }
+.sch-fp .sch-fp-on { border: 2px solid var(--v4-accent); padding: 5px 7px; }
+.sch-fp-mks { display: flex; gap: 4px; margin-bottom: 2px; }
+.sch-fp-mk, .sch-rn { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--v4-accent);
+  color: var(--v4-on-accent); font-size: 13px; font-weight: 700; line-height: 1; flex: none; font-variant-numeric: tabular-nums; }
+.sch-route { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 18px; }
+.sch-route li { display: flex; align-items: flex-start; gap: 8px; }
+.sch-rt { font-weight: 700; margin-top: 2px; }
+.sch-rx { margin-top: 2px; min-width: 0; color: var(--v4-ink); }
+
+@media (hover: hover) {
+  .sch-row:hover .sch-ttl, .sch-ch:hover .sch-ch-ttl .v4-trunc { text-decoration: underline; text-underline-offset: 3px; }
+  .sch-conn:hover { text-decoration: underline; text-underline-offset: 3px; }
+}

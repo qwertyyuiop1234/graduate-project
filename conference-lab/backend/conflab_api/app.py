@@ -154,6 +154,34 @@ def my_state(slug: str, user_id: int = Depends(current_user), conn: sqlite3.Conn
     }
 
 
+@app.get("/api/conferences/{slug}/research")
+def my_research(slug: str, user_id: int = Depends(current_user), conn: sqlite3.Connection = Depends(db)) -> dict:
+    """내 연구·내 일정 화면용, 이 사용자 것만 (읽기 전용): 저장한 분석 항목, 노트 개수, 발표마다 최근 분석 개수, 진행 중 분석.
+    노트 본문·프로필은 주지 않는다. 다른 사람의 결과·노트는 user_id 조건으로 처음부터 빠진다 (AGENTS.md §4.3)."""
+    conf = conference.get_conference_by_slug(conn, slug)
+    _member(conn, user_id, conf["id"])
+    out = {
+        "saved_items": [{"id": i["id"], "talk_id": i["talk_id"], "kind": i["kind"], "text": i["text"],
+                         "evidence_status": i["evidence_status"], "check_note": i.get("check_note"),
+                         "pages": [e["page_no"] for e in i["evidence"]], "analysis_id": i["analysis_id"],
+                         "created_at": i["analysis_created_at"]}
+                        for i in analysis.saved_items_in_conference(conn, user_id, conf["id"])],
+        "notes": personal.note_counts(conn, user_id, user_id, conf["id"]),
+        "analyses": [{"id": a["id"], "talk_id": a["talk_id"], "created_at": a["created_at"],
+                      "source": real_analysis.source_of(a),
+                      "facts": a["facts"], "verified": a["verified"], "insufficient": a["insufficient"],
+                      "suggestions": a["suggestions"]}
+                     for a in analysis.latest_counts_in_conference(conn, user_id, conf["id"])],
+        "jobs": [jobs.view(j) for j in jobs.pending_talk_jobs(conn, user_id, "analysis", conf["id"])],
+    }
+    # 위 목록에 나온 발표의 공개 정보 (시간표는 첫날만 불러오므로 다른 날 발표의 제목도 보여 줄 수 있게)
+    ids = {x["talk_id"] for key in ("saved_items", "notes", "analyses", "jobs") for x in out[key]}
+    out["talks"] = {str(t["id"]): {"id": t["id"], "title": t["title"], "demo_label": t.get("demo_label"),
+                                   "starts_at": t["starts_at"], "ends_at": t["ends_at"], "room": t["room_code"]}
+                    for t in (conference.get_talk(conn, i) for i in sorted(ids))}
+    return out
+
+
 def _expire_jobs(conn: sqlite3.Connection) -> bool:
     """작업자가 없으면 기다리는 작업을 실패로 정리한다 (화면이 끝나지 않을 작업을 기다리지 않게). 작업자가 살아 있는지 돌려준다."""
     alive = jobs.worker_alive(conn)
