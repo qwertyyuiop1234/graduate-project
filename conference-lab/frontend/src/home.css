@@ -25,8 +25,10 @@
 .home-nc-h { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--v4-ink); }
 .home-nc-time { margin: 4px 0 0; }
 .home-nc-warn { display: flex; align-items: center; gap: 4px; min-height: 18px; margin: 8px 0 0; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--v4-conflict); }
-.home-nc-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 6px;
-  font-size: 17px; line-height: 24px; font-weight: 700; color: var(--v4-ink); text-decoration: none; }
+/* 제목 링크: 위아래 10px 안쪽 여백으로 누르는 자리를 44px 이상으로 (같은 만큼 바깥 여백을 줄여 자리는 그대로) */
+.home-nc-title { display: block; padding: 10px 0; margin: -4px 0 -10px; color: var(--v4-ink); text-decoration: none; }
+.home-nc-title-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: 17px; line-height: 24px; font-weight: 700; }
 .home-nc-marks { margin-top: 4px; }
 .home-nc .v4-t-meta { margin: 2px 0 0; }
 .home-nc-real { margin: 4px 0 0; }
@@ -44,31 +46,45 @@
 .home-choice { position: relative; }
 .home-nc-warn + .home-choice { margin-top: 8px; }
 .home-choice + .home-choice { border-top: 1px solid var(--v4-line); }
-.home-choice-top { display: flex; align-items: center; gap: 2px; min-height: 44px; font-size: 13px; min-width: 0; }
+.home-choice-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 44px; font-size: 13px; min-width: 0; }
 .home-choice-top .v4-roombadge { padding-left: 0; position: relative; z-index: 1; }
 .home-choice-top .home-sep { margin: 0 3px; }
 .home-choice-btn { margin-left: auto; position: relative; z-index: 1; flex: none; }
-.home-choice-ttl { display: flex; align-items: center; min-height: 22px; min-width: 0; font-size: 15px; line-height: 22px; font-weight: 600;
+/* 글자를 크게 키워 한 줄에 안 들어가면 [이것만 참석]이 둘째 줄 오른쪽으로 내려간다 (가로 넘침 없음). 보통 크기에서는 한 줄 (66px, D36) */
+.home-choice-ttl { display: flex; align-items: center; gap: 6px; min-height: 22px; min-width: 0; font-size: 15px; line-height: 22px; font-weight: 600;
   color: var(--v4-ink); text-decoration: none; }
 .home-choice-ttl::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
 .home-choice-ttl:focus-visible { outline: none; }
 .home-choice:has(.home-choice-ttl:focus-visible) { outline: 2px solid var(--v4-accent); outline-offset: 2px; border-radius: 8px; }
-.home-choice-real { display: flex; align-items: center; min-height: 24px; margin: 0; }
 
 /* ---------------------------------------------------------------- 끝난 내 발표 · 미리 보기 줄 (56, 줄 전체가 링크) */
 .home-erow { display: flex; align-items: center; gap: 8px; min-height: var(--v4-row); padding: 8px 10px 8px 16px; color: var(--v4-ink); text-decoration: none; }
 .home-erow:focus-visible { outline-offset: -3px; }
 .home-erow-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* 둘째 줄은 한 줄로 (D36: 줄 56). 넘치면 말줄임, 전체 내용은 링크 이름에 */
+.home-erow-t { container-type: inline-size; }
 .home-erow-m { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--v4-ink-2); }
 .home-erow-m .home-dot-i { display: inline; }
 .home-erow-m .v4-mk { vertical-align: top; }
 .home-erow-m .v4-mk--muted { font-weight: 500; }
 .home-erow-m .v4-real { vertical-align: -4px; }
+/* 좁은 칸(320 폭)이나 아주 큰 글자에서는 말줄임으로 자르지 않고 조각 단위로 줄을 바꾼다 (연결 상태 'AI 제안 n'이 잘려 사라지지 않게).
+   기준을 em으로 잡아 글자를 키우면 같이 바뀐다 (칸 폭 < 글자 17.5자). 학회 전 미리 보기 줄(--wrap)은 첫 화면 예산 밖이라 늘 줄바꿈.
+   새 줄 맨 앞에 오는 '·'는 보이지 않게 한다: 조각마다 앞 구분점 폭(--sep)만큼 왼쪽으로 당기고 뒤에 같은 폭을 비워 두면
+   줄 맨 앞 조각의 구분점만 상자 왼쪽 밖(overflow로 가림)에 놓인다 */
+.home-erow-m--wrap { --sep: 1.1em; display: flex; flex-wrap: wrap; align-items: center; white-space: normal; }
+.home-erow-m--wrap .home-dot-i { display: inline-flex; white-space: nowrap; margin-left: calc(-1 * var(--sep)); padding-right: var(--sep); }
+.home-erow-m--wrap .home-dot-i:first-child { margin-left: 0; }
+.home-erow-m--wrap .home-sep { display: inline-block; flex: none; width: var(--sep); margin: 0; text-align: center; }
+.home-erow-m--wrap .home-erow-st { white-space: normal; }
+@container (max-width: 17.5em) {
+  .home-erow-m { --sep: 1.1em; display: flex; flex-wrap: wrap; align-items: center; white-space: normal; }
+  .home-erow-m .home-dot-i { display: inline-flex; white-space: nowrap; margin-left: calc(-1 * var(--sep)); padding-right: var(--sep); }
+  .home-erow-m .home-dot-i:first-child { margin-left: 0; }
+  .home-erow-m .home-sep { display: inline-block; flex: none; width: var(--sep); margin: 0; text-align: center; }
+  .home-erow-m .home-erow-st { white-space: normal; }
+}
 .home-erow-st .v4-ic { margin-right: 3px; }
-/* 학회 전 미리 보기 줄은 첫 화면 예산 밖이라 줄바꿈 (실제 공개 배지가 잘리지 않게) */
-.home-erow-m--wrap { display: flex; flex-wrap: wrap; align-items: center; white-space: normal; overflow: visible; }
-.home-erow-m--wrap .home-dot-i { display: inline-flex; }
 .home-busy { color: var(--v4-accent); font-weight: 600; }
 
 /* ---------------------------------------------------------------- 호실 현황 (휴대폰, D7) */
@@ -76,12 +92,10 @@
 .home-board-one { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--v4-ink); }
 .home-rrow { display: flex; align-items: center; gap: 8px; min-height: var(--v4-row-dense); padding: 0 12px 0 0; color: var(--v4-ink); text-decoration: none; min-width: 0; }
 .home-rrow:focus-visible { outline-offset: -3px; }
-.home-rrow--two { min-height: 58px; }
 .home-rn { width: 44px; flex: none; text-align: center; }
 .home-rr-ttl { flex: 1 1 auto; min-width: 0; font-size: 15px; line-height: 22px; font-weight: 600; }
-.home-rr-b { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.home-rr-m { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.home-rr-rec { flex: none; }
+.home-rr-b { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.home-rr-m { display: flex; align-items: center; gap: 8px; flex: none; }
 .home-rr-st { flex: none; color: var(--v4-ink-2); }
 .home-rr-st--on { color: var(--v4-accent); }
 .home-rrow--none .v4-t-meta { color: var(--v4-ink-3); }
@@ -97,6 +111,8 @@
 .home-recs { min-width: 0; }
 .home-recs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; }
 .home-recs-head h2 { margin: 0; }
+.home-recs-head h2:focus { outline: none; }
+.home-recs-head h2:focus-visible { outline: 2px solid var(--v4-accent); outline-offset: 2px; border-radius: 4px; }
 .home-rec-tools { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0 10px; min-width: 0; }
 .home-rec-act { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; max-width: 100%; }
 .home-rec-act--row { flex-direction: row; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
@@ -133,15 +149,18 @@
 .home-recs--desk.home-card { padding: 12px 14px 6px; }
 .home-recs--desk .home-rec-list { border: 0; border-radius: 0; background: none; }
 .home-recs--desk .home-rec { border-top: 1px solid var(--v4-line); }
-.home-rec--ranked { grid-template-columns: 24px minmax(0, 1fr) 44px; padding: 6px 0 1px 0; }
+.home-rec--ranked { grid-template-columns: 24px minmax(0, 1fr) 44px; padding: 4px 0 3px 0; }
 .home-rec--ranked .home-rec-why { grid-column: 2 / -1; }
 .home-rec-rank { text-align: center; line-height: 24px; }
 .home-recs--desk .home-rec-main { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .home-recs--desk .home-rec-ttl { -webkit-line-clamp: 1; flex: 0 1 auto; min-width: 0; }
 .home-recs--desk .home-rec-meta { flex: none; flex-wrap: nowrap; margin: 0; }
 .home-recs--desk .home-rec-star { width: 36px; height: 32px; margin: -4px 0; }
-.home-recs--desk .home-rec-why p { padding-top: 3px; }
-.home-recs--desk .home-rec-no { min-height: 28px; }
+.home-recs--desk .home-rec-why p { padding-top: 2px; }
+/* 데스크톱 '관심 없음'은 22px 글자 버튼 (줄 54px, 목업 d03처럼 5번째 줄 제목까지 첫 화면에). 누르는 자리는 ::after로 위아래를 넓혀 36px (데스크톱 기준) */
+.home-recs--desk .home-rec-why { align-items: flex-start; }
+.home-recs--desk .home-rec-no { height: 22px; min-height: 22px; padding: 0 6px; font-size: 13px; }
+.home-recs--desk .home-rec-no::after { content: ""; position: absolute; inset: -7px 0; }
 
 /* ---------------------------------------------------------------- 데스크톱 (D31 · §3.2) */
 .home-dtop { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--v4-ink); }
@@ -190,7 +209,7 @@ a.home-tl-cf { display: inline-flex; align-items: center; gap: 4px; color: var(-
 }
 
 @media (hover: hover) {
-  .home-nc-title:hover, .home-rec:hover .home-rec-ttl, .home-erow:hover .v4-t-row, .home-rrow:hover .home-rr-ttl,
+  .home-nc-title:hover .home-nc-title-t, .home-rec:hover .home-rec-ttl, .home-erow:hover .v4-t-row, .home-rrow:hover .home-rr-ttl,
   .home-choice-ttl:hover .v4-trunc, .home-rcell:hover .home-rc-t, a.home-tl-link:hover .v4-trunc, .home-more:hover {
     text-decoration: underline; text-underline-offset: 3px;
   }
@@ -200,6 +219,9 @@ a.home-tl-cf { display: inline-flex; align-items: center; gap: 4px; color: var(-
 
 /* 아주 좁은 폭(320): 호실 현황 전환의 두 시간대가 잘리지 않게 안쪽 여백을 줄이고 ● 기호는 뺀다 (글자 '진행 중'이 뜻을 맡음) */
 @media (max-width: 359px) {
+  /* 호실 줄: 제목 한 줄이 너무 좁아지므로 배지·추천 표시를 제목 아래 줄로 (첫 화면 높이 예산은 390 기준) */
+  .home-rr-b { flex-direction: column; align-items: flex-start; gap: 2px; padding: 5px 0; }
+  .home-rr-b .home-rr-ttl { align-self: stretch; }
   .home-board .astryx-segmented-control-item { padding-inline: 4px; }
   .home-board .astryx-segmented-control-item > span:has(> .v4-ic) { display: none; }
 }

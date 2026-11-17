@@ -231,6 +231,23 @@ export const conflabTheme = defineTheme({
     "--v4-r-sheet": "16px",
   },
 
+  // 누를 수 있는 것은 파랑 (D26), 테두리 없는 회색은 누를 수 없는 칩 (D28).
+  // neutral 테마의 보조 버튼(회색 바탕 + 검정 글자)은 회색 칩과 같아 보이므로 목업의 .btn-s처럼 흰 바탕 · 파랑 글자 · 1px 테두리로,
+  // 고스트 버튼은 파랑 글자로 바꾼다. 색은 Astryx 토큰을 가리켜 어두운 테마·뒤집힌 바탕(토스트)에서도 따라 바뀐다.
+  // 누름·비활성 상태 모양은 index.css (테마 components는 상태를 받지 않는다)
+  components: {
+    button: {
+      "variant:secondary": {
+        backgroundColor: "var(--color-background-surface)",
+        color: "var(--color-accent)",
+        boxShadow: "inset 0 0 0 1px var(--color-border-emphasized)",
+      },
+      "variant:ghost": {
+        color: "var(--color-accent)",
+      },
+    },
+  },
+
   adaptations: {
     rules: [
       // 휴대폰 폭: 터치 영역 44 이상

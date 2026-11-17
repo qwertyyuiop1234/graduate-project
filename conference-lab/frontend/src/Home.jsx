@@ -156,7 +156,7 @@ function EndedBlock({ ctx, list, idp }) {
 
 // ---------------------------------------------------------------- 다음 내 발표 카드
 
-/** 겹침 선택 줄 (D25·D36): 호실 · ◆ 추천 n · [이것만 참석] / 제목 1줄 / 실제 공개 배지 */
+/** 겹침 선택 줄 (D25·D36, 66px): 호실 · ◆ 추천 n · [이것만 참석] / [실제 공개 발표자료] 제목 1줄 말줄임 (D39: 배지가 앞, 한 줄) */
 function ChoiceRow({ t, ctx }) {
   return (
     <div className="home-choice">
@@ -167,9 +167,9 @@ function ChoiceRow({ t, ctx }) {
           onClick={() => { void ctx.attendOnly(t.id); }} />
       </div>
       <a className="home-choice-ttl" href={`${ctx.base}/talk/${t.id}`} aria-label={talkAria(t, ctx)}>
+        {isReal(t) && <RealBadge />}
         <span className="v4-trunc">{t.title}</span>
       </a>
-      {isReal(t) && <p className="home-choice-real"><RealBadge /></p>}
     </div>
   );
 }
@@ -206,7 +206,7 @@ function NextCard({ ctx, idp }) {
         {first ? (
           <>
             <p className="v4-t-meta v4-ink2">첫 내 발표 {hhmm(first.starts_at)} · {roomLabel(first)}</p>
-            <a className="home-nc-title" href={`${base}/talk/${first.id}`} aria-label={talkAria(first, ctx)}>{first.title}</a>
+            <a className="home-nc-title" href={`${base}/talk/${first.id}`} aria-label={talkAria(first, ctx)}><span className="home-nc-title-t">{first.title}</span></a>
             {isReal(first) && <p className="home-nc-real"><RealBadge /></p>}
           </>
         ) : <p className="v4-t-meta v4-ink2 home-nc-gap">저장한 발표 없음 · 시간표에서 ☆를 눌러 추가함</p>}
@@ -258,7 +258,7 @@ function NextCard({ ctx, idp }) {
           <h2 id={hid} className="home-nc-h">진행 중인 내 발표 · {hhmm(t.ends_at)} 끝남</h2>
           <NowChip>진행 중</NowChip>
         </div>
-        <a className="home-nc-title" href={`${base}/talk/${t.id}`} aria-label={talkAria(t, ctx)}>{t.title}</a>
+        <a className="home-nc-title" href={`${base}/talk/${t.id}`} aria-label={talkAria(t, ctx)}><span className="home-nc-title-t">{t.title}</span></a>
         <TalkMarks talk={t} layout="wrap" className="home-nc-marks" srPositive={false} hide={{ saveOnly: true }} />
         <p className="v4-t-meta v4-ink2"><Dots items={[roomLabel(t), <Speaker t={t} />]} /></p>
         {g && (
@@ -307,7 +307,7 @@ function NextCard({ ctx, idp }) {
   return (
     <section className="home-card home-nc" aria-labelledby={hid}>
       {head}
-      <a className="home-nc-title" href={`${base}/talk/${t.id}`} aria-label={talkAria(t, ctx)}>{t.title}</a>
+      <a className="home-nc-title" href={`${base}/talk/${t.id}`} aria-label={talkAria(t, ctx)}><span className="home-nc-title-t">{t.title}</span></a>
       <TalkMarks talk={t} layout="wrap" className="home-nc-marks" srPositive={false} hide={{ saveOnly: true }} />
       <p className="v4-t-meta v4-ink2"><Dots items={[roomLabel(t), <Speaker t={t} />]} /></p>
       <CardActions t={t} ctx={ctx} />
@@ -381,19 +381,13 @@ function RoomBoard({ ctx, idp }) {
             : st === "material_only" ? <Ico name="saveonly" className="home-rr-st" /> : null;
           return (
             <li key={r.id}>
-              <a className={`home-rrow ${real ? "home-rrow--two" : ""}`} href={`${ctx.base}/talk/${t.id}`} aria-label={aria}>
+              <a className="home-rrow" href={`${ctx.base}/talk/${t.id}`} aria-label={aria}>
                 <span className="home-rn v4-t-room" aria-hidden="true">{r.code}</span>
-                {real ? (
-                  <span className="home-rr-b" aria-hidden="true">
-                    <span className="home-rr-ttl v4-trunc">{t.title}</span>
-                    <span className="home-rr-m"><RealBadge />{rc && <RecMark r={rc} />}</span>
-                  </span>
-                ) : (
-                  <>
-                    <span className="home-rr-ttl v4-trunc" aria-hidden="true">{t.title}</span>
-                    {rc && <span aria-hidden="true" className="home-rr-rec"><RecMark r={rc} /></span>}
-                  </>
-                )}
+                {/* 한 줄 44px (D36·D39): 제목(말줄임) · [실제 공개 발표자료] · ◆ 추천 n · ★. 전체 제목은 줄 이름(aria-label)에 */}
+                <span className="home-rr-b" aria-hidden="true">
+                  <span className="home-rr-ttl v4-trunc">{t.title}</span>
+                  {(real || rc) && <span className="home-rr-m">{real && <RealBadge />}{rc && <RecMark r={rc} />}</span>}
+                </span>
                 {stIco}
               </a>
             </li>

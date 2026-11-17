@@ -168,13 +168,15 @@ export default function Research(ctx) {
         <ul className="res-nlist">
           {notes.map((n) => {
             const title = titleOf(n.talk_id);
+            const real = isReal(talkOf(n.talk_id)); // 실제 공개 발표는 나오는 곳마다 표시 (AGENTS · D39)
             const count = `슬라이드 노트 ${n.slide_notes} · 발표 메모 ${n.memo}`;
             return (
               <li key={n.talk_id}>
-                <a className="res-nrow" href={`${base}/talk/${n.talk_id}/slides`} aria-label={`${title}, ${count}`}>
+                <a className="res-nrow" href={`${base}/talk/${n.talk_id}/slides`}
+                  aria-label={`${title}${real ? ", 실제 공개 발표자료" : ""}, ${count}`}>
                   <span className="res-nrow-t">
                     <span className="v4-t-row v4-trunc">{title}</span>
-                    <span className="v4-t-meta v4-ink2">{count}</span>
+                    <span className="res-nrow-m v4-t-meta v4-ink2">{real && <RealBadge />}<span>{count}</span></span>
                   </span>
                   <Ico name="chevR" className="v4-ink3" />
                 </a>

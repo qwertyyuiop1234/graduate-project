@@ -25,6 +25,7 @@
 
 /* ⓘ 표시 설명: 좁으면 글자를 줄이고 아이콘은 남긴다 (보이는 높이 36, 누르는 영역 44) */
 .tt-lgwrap { flex: 0 1 auto; min-width: 44px; margin-left: auto; display: flex; }
+.tt-lgwrap > * { min-width: 0; max-width: 100%; } /* Popover가 감싼 칸도 줄어들게 (글자를 크게 키워도 오른쪽으로 넘치지 않게) */
 .tt-lgbtn {
   position: relative; display: inline-flex; align-items: center; gap: 4px; height: 36px; min-width: 44px; max-width: 100%; padding: 0 12px;
   border: 0; border-radius: 999px; background: var(--v4-surface); box-shadow: inset 0 0 0 1px var(--v4-line-strong); color: var(--v4-accent);
@@ -113,7 +114,7 @@
 .tt-why--compact p { padding-top: 2px; }
 .tt-why-ai { display: inline-flex; align-items: center; gap: 3px; color: var(--v4-ai); font-weight: 700; vertical-align: top; }
 .tt-why-abs { font-weight: 700; color: var(--v4-ink-2); }
-.tt-notint { position: relative; z-index: 2; flex: none; color: var(--v4-accent); }
+.tt-notint { position: relative; z-index: 2; flex: none; }
 .tt-page--phone .tt-notint { min-height: var(--v4-touch); }
 
 /* 공통 일정 띠 (장소는 위치 시트 버튼) */

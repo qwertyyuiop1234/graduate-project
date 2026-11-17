@@ -24,10 +24,18 @@ export function Sheet({ isOpen, onClose, title, subtitle, children, footer, heig
   forceDialog = false, className = "" }) {
   const phone = useIsPhone();
   const change = (open) => { if (!open) onClose?.(); };
+  // 시트 안 SegmentedControl(층 전환 · 참고 슬라이드 전환)에 포커스가 있으면 Astryx가 첫 Esc를 먹어 두 번 눌러야 닫힌다.
+  // 그 경우만 캡처 단계에서 받아 바로 닫는다 (§8: Esc로 시트를 닫음). 다른 컨트롤(메뉴 등)의 Esc는 그대로 둔다
+  const escCapture = (e) => {
+    if (e.key !== "Escape" || !e.target?.closest?.(".astryx-segmented-control")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onClose?.();
+  };
   if (phone && !forceDialog) {
     return (
       <BottomSheet isOpen={isOpen} onOpenChange={change} label={title} height={height} purpose={purpose} padding={0}>
-        <div className={`v4-sheet ${className}`}>
+        <div className={`v4-sheet ${className}`} onKeyDownCapture={escCapture}>
           <div className="v4-sheet-head">
             <div className="v4-sheet-titles">
               <h2 className="v4-sheet-title">{title}</h2>
@@ -44,7 +52,7 @@ export function Sheet({ isOpen, onClose, title, subtitle, children, footer, heig
   return (
     <Dialog isOpen={isOpen} onOpenChange={change} width={width} purpose={purpose}>
       <DialogHeader title={title} subtitle={subtitle} onOpenChange={change} />
-      <div className={`v4-sheet v4-sheet--dialog ${className}`}>
+      <div className={`v4-sheet v4-sheet--dialog ${className}`} onKeyDownCapture={escCapture}>
         <div className="v4-sheet-body">{children}</div>
         {footer && <div className="v4-sheet-foot">{footer}</div>}
       </div>

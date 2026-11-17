@@ -16,6 +16,10 @@
   --warn: var(--live); --warnbg: var(--live-soft); --danger: var(--live); --aibg: var(--ai-soft);
   font-family: Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; font-size: 14px; line-height: 1.5;
   color: var(--text); word-break: keep-all; overflow-wrap: break-word;
+  /* 관리 화면은 어두운 테마가 없던 예전 화면이다: 기기가 어두운 테마여도 밝은 바탕·밝은 입력칸으로 고정한다.
+     v4 기본 규칙(reset 층 :where(h1…h6, p) = 어두운 테마 흰 글자)이 흰 카드 위 제목을 흐리게 만들지 않게 글자색은 물려받는다 */
+  color-scheme: light; background: var(--bg); min-height: calc(100dvh - 56px);
+  :where(h1, h2, h3, h4, h5, h6, p) { color: inherit; }
 
 
   * { box-sizing: border-box; margin: 0; padding: 0; }

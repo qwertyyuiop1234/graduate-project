@@ -9,7 +9,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Button } from "@astryxdesign/core/Button";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { api } from "./api.js";
-import { Ico, parseHash } from "./ui/index.js";
+import { Ico, parseHash, useIsPhone } from "./ui/index.js";
 
 // 가상 계정 (backend/conflab_db/seed.py). 실제 사용자 계정이 아니다.
 const ACCOUNTS = [
@@ -27,6 +27,7 @@ const focusField = (id) => window.requestAnimationFrame(() => {
 });
 
 export default function Login({ onDone }) {
+  const phone = useIsPhone();
   const q = parseHash().query;
   const initialCode = /^[A-Z0-9]{4,8}$/i.test(q.code || q.join || "") ? (q.code || q.join).toUpperCase() : "";
   const [email, setEmail] = useState(ACCOUNTS[0][0]);
@@ -94,7 +95,8 @@ export default function Login({ onDone }) {
         <p className="lg-note">이 데모는 가상 데이터로 만듦</p>
         <section className="lg-demo" aria-labelledby="lg-demo-h">
           <h2 id="lg-demo-h" className="lg-demo-h">가상 계정 · 누르면 이메일이 입력됨</h2>
-          <List density="compact" hasDividers edge="flush">
+          {/* 휴대폰은 줄 높이를 터치 영역 44 이상으로 (§4.3) */}
+          <List density={phone ? "balanced" : "compact"} hasDividers edge="flush">
             {ACCOUNTS.map(([e, label]) => (
               <ListItem key={e} label={label} description={e} onClick={() => { setEmail(e); setError(null); focusField("password"); }}
                 endContent={email === e ? <span className="lg-picked">선택됨</span> : null} />

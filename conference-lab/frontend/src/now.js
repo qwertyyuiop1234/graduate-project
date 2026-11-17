@@ -243,6 +243,7 @@ export function fmtIn(min) {
 /**
  * DB 시각(UTC, "YYYY-MM-DD HH:MM:SS") → 이 기기 시각. 오늘이면 'HH:MM', 아니면 'M.D HH:MM' (dateOnly면 'M.D').
  * 결과를 만든 시각·추천을 만든 시각처럼 서버가 기록한 시각에 쓴다 (학회 벽시계가 아님).
+ * 시연 시계가 켜져 있으면 늘 날짜를 붙인다: 실제 시각 '04:39'가 시연하는 날의 시각(예: 10.15 10:52보다 앞)처럼 읽히지 않게.
  */
 export function stamp(ts, { dateOnly = false } = {}) {
   const d = new Date(`${String(ts || "").replace(" ", "T")}Z`);
@@ -251,5 +252,5 @@ export function stamp(ts, { dateOnly = false } = {}) {
   const hm = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
   const md = `${d.getMonth() + 1}.${d.getDate()}`;
   if (dateOnly) return md;
-  return d.toDateString() === new Date().toDateString() ? hm : `${md} ${hm}`;
+  return !isDemoClock() && d.toDateString() === new Date().toDateString() ? hm : `${md} ${hm}`;
 }

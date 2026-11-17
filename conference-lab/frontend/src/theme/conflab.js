@@ -448,6 +448,14 @@ export const conflabTheme = {
       "variant:destructive": {
         "backgroundColor": "var(--color-error-muted)",
         "color": "var(--color-on-error-muted)"
+      },
+      "variant:secondary": {
+        "backgroundColor": "var(--color-background-surface)",
+        "color": "var(--color-accent)",
+        "boxShadow": "inset 0 0 0 1px var(--color-border-emphasized)"
+      },
+      "variant:ghost": {
+        "color": "var(--color-accent)"
       }
     },
     "badge": {

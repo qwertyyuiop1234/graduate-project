@@ -24,15 +24,15 @@ function SheetFeedback({ it, kind, onFeedback, label }) {
   );
 }
 
-/** 사실 근거의 상태 줄 */
+/** 사실 근거의 상태 줄. 아이콘과 글자를 한 줄 글로 이어 써서 좁은 폭에서도 '· 이유'가 줄 앞에 홀로 떨어지지 않게 한다 */
 function StatusLine({ f }) {
   if (f.evidence_status === "verified") {
-    return <p className="talk-stline talk-c-ok"><Ico name="check" /><b>인용 확인됨</b> · 인용 구절이 슬라이드에 있음</p>;
+    return <p className="talk-stline talk-c-ok"><span><Ico name="check" /><b>인용 확인됨</b> · 인용 구절이 슬라이드에 있음</span></p>;
   }
   const detail = checkDetail(f);
   return (
     <>
-      <p className="talk-stline talk-c-weak"><Ico name="weak" /><b>근거 부족</b> · {weakReason(f)}</p>
+      <p className="talk-stline talk-c-weak"><span><Ico name="weak" /><b>근거 부족</b> · {weakReason(f)}</span></p>
       {detail && <dl className="talk-checks"><dt>검사 내용 · 검증기 기록</dt><dd>{detail}</dd></dl>}
     </>
   );
