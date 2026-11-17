@@ -1,4 +1,5 @@
-"""관리 화면 E2E (localhost, 시드로 새로 만든 시험용 DB).
+"""관리 화면 E2E (localhost, 시드로 새로 만든 시험용 DB). 관리 화면 안쪽은 예전 화면(.legacy) 그대로이고,
+들어가는 길(로그인 · 학회 목록 · 계정 ▾ 메뉴 · 시간표 · ☆)은 v4 화면을 쓴다.
 
 준비: python -m conflab_db.seed <DB> 로 새 DB를 만들고 CONFLAB_DB=<DB>로 uvicorn을 띄운다 (frontend는 npm run build).
 실행: python e2e/e2e_admin.py <DB 경로> <스크린샷 폴더>  (playwright, 설치된 Chrome 사용, 기본 주소 http://127.0.0.1:8765)
@@ -18,26 +19,30 @@ def q(sql): c = sqlite3.connect(DB); r = c.execute(sql).fetchall(); c.close(); r
 def login(pg, email, pw="seed-password"):
     pg.goto(B + "#/"); pg.wait_for_selector("#email")
     pg.fill("#email", email); pg.fill("#password", pw); pg.click("button[type=submit]")
-    pg.wait_for_selector("text=로그아웃")
+    pg.wait_for_function("!document.querySelector('#email') && !!document.querySelector('main.v4-main') && !document.querySelector('.v4-center')")
+def menu(pg):
+    """데스크톱 계정 ▾ 메뉴 항목 (관리 · 로그아웃은 여기 있다)"""
+    pg.click(".v4-acct"); pg.get_by_role("menuitem").first.wait_for(); items = pg.get_by_role("menuitem").all_inner_texts()
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300); return items
 def logout(pg):
-    pg.get_by_role("button", name="로그아웃").click(); pg.wait_for_selector("#email")
+    pg.click(".v4-acct"); pg.get_by_role("menuitem", name="로그아웃").click(); pg.wait_for_selector("#email")
 with sync_playwright() as p:
     b = p.chromium.launch(channel="chrome"); pg = b.new_page(viewport={"width": 1280, "height": 900})
     pg.on("pageerror", lambda e: errs.append(str(e)))
     # 1 참가자: 관리 버튼 없음, 목록
     login(pg, "attendee@example.com")
-    pg.wait_for_selector(".card.conf"); ok(pg.locator(".card.conf").count() == 1, "목록: 참가자는 학회 1개")
-    pg.click(".card.conf"); pg.wait_for_selector("a.talk")
-    ok(pg.get_by_role("link", name="관리", exact=True).count() == 0, "참가자에게 관리 버튼 없음")
+    pg.goto(B + "#/"); pg.wait_for_selector(".v4-confgrid > *"); ok(pg.locator(".v4-confgrid > *").count() == 1, "목록: 참가자는 학회 1개")
+    pg.locator(".v4-confgrid > *").first.click(); pg.wait_for_selector("main.home-page")
+    ok("관리" not in menu(pg), "참가자에게 관리 메뉴 없음")
     # 예전 주소 이동
     pg.goto(B + "#/talk/1"); pg.wait_for_timeout(1200); ok("#/c/acl2026-fictional/talk/1" in pg.url, f"예전 주소 → 학회 주소 ({pg.url.split('#')[1]})")
     # 2 새 학회
-    pg.goto(B + "#/"); pg.get_by_role("button", name="+ 새 학회 만들기").click()
+    pg.goto(B + "#/"); pg.get_by_role("button", name="새 학회 만들기").click()
     pg.get_by_label("학회 이름").fill("연구실 세미나"); pg.get_by_label("주소에 쓸 이름").fill("lab-seminar")
     pg.get_by_label("시작일").fill("2026-12-01"); pg.get_by_label("종료일").fill("2026-12-02"); pg.get_by_label("장소").fill("공학관 101")
     pg.get_by_role("button", name="만들기", exact=True).click(); pg.wait_for_selector("text=학회 관리")
     ok("lab-seminar/admin/schedule" in pg.url, "새 학회 → 관리·일정으로 이동")
-    ok(pg.get_by_role("link", name="관리", exact=True).count() == 1, "주최자에게 관리 버튼")
+    ok("관리" in menu(pg), "주최자에게 관리 메뉴")
     # 3 멤버 추가
     pg.get_by_role("link", name="멤버", exact=True).click(); pg.wait_for_selector(".mrow")
     pg.get_by_label("이메일").fill("new1@example.com"); pg.get_by_label("이름", exact=True).fill("새발표자")
@@ -60,15 +65,18 @@ with sync_playwright() as p:
     pg.get_by_role("button", name="+ 발표").click(); pg.get_by_label("제목").fill("밖"); pg.get_by_label("시작").fill("12:00"); pg.get_by_label("끝").fill("12:20")
     pg.get_by_role("button", name="추가", exact=True).click(); pg.wait_for_selector(".modal [role=alert]"); ok(True, "세션 밖 발표 → 오류 표시"); pg.get_by_role("button", name="취소").click()
     pg.screenshot(path=S + "2-schedule.png", full_page=True)
-    pg.get_by_role("link", name="시간표", exact=True).click(); pg.wait_for_selector("a.talk"); ok(pg.locator("a.talk").count() == 1, "참가자 시간표에 새 발표")
+    pg.get_by_role("link", name="시간표", exact=True).click(); pg.wait_for_selector("a.tt-cell"); ok(pg.locator("a.tt-cell").count() == 1, "참가자 시간표에 새 발표")
     # 5 참가 코드
     pg.goto(B + "#/c/lab-seminar/admin/info"); pg.get_by_role("button", name="코드 만들기").click(); pg.wait_for_selector(".joincode")
     code = pg.inner_text(".joincode"); pg.screenshot(path=S + "3-info.png", full_page=True); logout(pg)
-    login(pg, "host@example.com"); pg.get_by_label("참가 코드로 입장").fill(code); pg.get_by_role("button", name="입장", exact=True).click()
-    pg.wait_for_selector("a.talk"); ok("lab-seminar" in pg.url and pg.get_by_role("link", name="관리", exact=True).count() == 0, "참가 코드 입장 → 참가자(관리 없음)")
-    pg.locator("a.talk button.star").click(); pg.wait_for_timeout(600); logout(pg)
+    login(pg, "host@example.com"); pg.goto(B + "#/?join=1"); pg.get_by_label("참가 코드로 입장").fill(code); pg.get_by_role("button", name="입장", exact=True).click()
+    pg.wait_for_function("location.hash.startsWith('#/c/lab-seminar/')"); pg.wait_for_selector("main.v4-main")  # 프로필이 없으면 프로필 입력 화면
+    ok("lab-seminar" in pg.url and "관리" not in menu(pg), "참가 코드 입장 → 참가자(관리 없음)")
+    pg.goto(B + "#/c/lab-seminar/timetable?view=list"); pg.wait_for_selector(".tt-row .v4-star")
+    pg.locator(".tt-row .v4-star").click(); pg.wait_for_selector(".astryx-toast:has-text('내 일정에 추가함')"); logout(pg)
     # 6 새 계정 로그인
-    login(pg, "new1@example.com", temp); pg.wait_for_selector(".card.conf"); ok(pg.locator(".card.conf .tag", has_text="발표자").count() == 1, "임시 비밀번호 로그인 → 발표자 역할"); logout(pg)
+    login(pg, "new1@example.com", temp); pg.goto(B + "#/"); pg.wait_for_selector(".v4-confgrid > *")
+    ok(pg.locator(".v4-confgrid > *", has_text="발표자").count() == 1, "임시 비밀번호 로그인 → 발표자 역할"); logout(pg)
     # 7 삭제 미리 보기
     login(pg, "attendee@example.com"); pg.goto(B + "#/c/lab-seminar/admin/schedule"); pg.wait_for_selector("text=LLM 서빙 소개")
     pg.get_by_role("button", name="LLM 서빙 소개 삭제").click(); pg.wait_for_selector("text=참가자 일정 1건")

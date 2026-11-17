@@ -1,41 +1,90 @@
-# frontend — 참가자 화면 + 주최자 관리 화면 (React)
+# frontend — 참가자 화면 + 주최자 관리 화면 (React 19 + Astryx, v4)
 
-`backend/conflab_api`(FastAPI)의 API를 쓰는 React 화면. 목업 v3(`../mockups/index-v3.html`)의 흐름을 컴포넌트로 옮겼다.
+`backend/conflab_api`(FastAPI)의 API를 쓰는 React 화면. v4 설계(목업 `../mockups/index-v4.html`)를 Astryx 컴포넌트로 다시 그렸다.
+예전 화면(목업 v3 기준)은 원래 폴더(`feature/extraction-pipeline` 쪽)에 그대로 있다. 아래 "예전 화면과 나란히 보기" 참고.
 
-| 화면 | 내용 |
+## 쓰는 것
+
+- React 19.3.1 · Vite 5 · `@astryxdesign/core` 0.7.16 + `@astryxdesign/theme-neutral` 0.7.16 (컴포넌트 API: `npx @astryxdesign/cli component <이름>`)
+- 테마: `src/theme/conflabTheme.mjs` 한 곳에서 v4 토큰(`--v4-*`)과 Astryx 토큰을 정한다. 밝은/어두운 테마는 기기 설정을 따른다.
+  고친 뒤 다시 빌드: `npx astryx theme build src/theme/conflabTheme.mjs --out src/theme/conflab.css`
+- CSS 층: reset → legacy(관리 화면만, `.legacy` 안) → astryx-base → astryx-theme → 화면 CSS(`index.css` 공용 `v4-` · 화면마다 `home-` `tt-` `talk-` `sch-` `res-`)
+- 공용 조각은 `src/ui/` (표시 줄 TalkMarks · 실제 공개 배지 · SendLine · ☆ 상태 메뉴 · 위치 시트 · Sheet · 주소 도우미 · 추천 '관심 없음' 대기), 시각은 `src/now.js`
+
+## 화면과 주소 (해시)
+
+| 주소 | 화면 |
 |---|---|
-| 로그인 | 가상 계정 (seed) |
-| 시간표 | 호실·세션·발표, ☆ 저장, 겹침 표시, "연구 연결 가능 / 자료 미공개 / AI 처리 비허용 / 자료 처리 중 / 추출된 텍스트 없음", 실제 공개 발표는 "실제 공개 발표자료 · 실제 파이프라인 결과" |
-| 내 일정 | 참석 / 자료만 저장 전환, 겹침 (자료만 저장은 충돌로 안 봄) |
-| 발표 상세 | 슬라이드 뷰어(이미지 또는 텍스트), 근거 슬라이드 표시, 슬라이드 노트·전체 메모 자동 저장 |
-| 추천 (시간표 위) | "추천받기" → 실시간 작업자가 상위 5개 + 추천 이유 한 줄 (AI / 초록 기준 구분), 관심 없음, 프로필이 바뀌면 안내 |
-| 내 연구 연결 | 노트 포함은 매번 선택, 보내는 내용 안내, 진행 단계(① 근거 조회 ② 생성 ③ 인용 검증), 결과 출처(실시간 생성 / 미리 만든 결과 / 예시), 사실(인용 확인됨 / 근거 부족 + 이유) + 근거 슬라이드 이동, AI 제안 라벨, 피드백, 선택한 항목만 저장 |
-| 요약 | 자료 기반 요약 (근거 슬라이드). 없으면 "자료 기반 요약 만들기" (발표마다 하나) |
-| 연구 프로필 | 3필드, 비공개 |
+| `#/` | 로그인(로그아웃 상태) · 내 학회 목록. 학회가 1개면 처음 들어올 때 그 학회 홈으로 건너뜀. `?join=1` 참가 코드 칸, `?code=XXXX` 코드 채움, `?create=1` 새 학회 |
+| `#/c/<slug>/` | 홈: 다음 내 발표(겹침이면 [이것만 참석] + 되돌리기) · 끝난 내 발표와 연결 상태 · 호실 현황 · 추천 · 공통 일정 |
+| `#/c/<slug>/profile-setup` | 연구 프로필 입력 (프로필이 없으면 홈 전에 한 번, '나중에 입력' 가능) |
+| `#/c/<slug>/timetable?day=&filter=mine\|rec&room=&past=open&view=list\|grid` | 시간표 (휴대폰 목록 · 데스크톱 격자/목록, 지난 시간 접기, 추천 거르기) |
+| `#/c/<slug>/mine` (`/schedule`) | 내 일정 (겹침 묶음 · 이동 안내 · 끝난 발표 연결 상태 · 데스크톱 이동 순서 평면도) |
+| `#/c/<slug>/research` | 내 연구 (프로필 · 저장한 항목 · 노트가 있는 발표 · 계정) |
+| `#/c/<slug>/talk/<id>[/link\|slides\|summary\|saved]` | 발표 상세. `?ev=<항목>.<인용>` 근거 시트, `?ref=&rs=` AI 제안 참고 슬라이드, `?slide=n` 그 쪽 열기 |
+| `#/c/<slug>/admin/members\|schedule\|info` | 관리 (주최자만, 계정 ▾ 메뉴 · 휴대폰은 내 연구의 계정 카드에 '관리') |
+
+예전 주소 `#/mine`, `#/talk/<id>`는 `VITE_CONF_SLUG`(기본 `acl2026-fictional`) 학회로 옮긴다. 권한 검사는 서버가 한다 (AGENTS.md §3).
+
+### 시연 시계 `?now=`
+
+학회 날짜가 지나도 학회 중 화면을 볼 수 있게, 아무 주소 뒤에나 `?now=2026-10-15T10:52`를 붙이면 그 학회 현지 시각으로 고정한다
+(이 탭의 sessionStorage에 남음, `?now=off`로 끔). 켜져 있으면 머리줄에 '시연 시각 10:52' 표시가 늘 보인다 (실제 시각이 아님).
+예: `http://localhost:5174/app/#/c/acl2026-fictional/?now=2026-10-15T10:52`
+
+## 실행
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173/app/ (API는 :8000 FastAPI로 프록시)
+npm run dev      # http://localhost:5173/app/ — /api는 CONFLAB_API(기본 http://127.0.0.1:8000)로 프록시
 npm run build    # dist/ → FastAPI가 http://localhost:8000/app/ 에서 내보냄
 ```
 
-실시간 AI(분석·요약·추천)는 작업자(`python -m conflab worker`, `../prototype/README.md`)가 켜져 있을 때만 쓸 수 있다. 꺼져 있으면 분석은 미리 만든 결과·예시를 보여 주고, 요약·추천은 "지금은 만들 수 없음"으로 안내한다. 작업 중 새로고침하거나 다른 화면으로 가도 서버에서 계속 처리되고, 돌아오면 진행 상황을 이어서 보여 준다.
+실시간 AI(분석·요약·추천)는 작업자(`python -m conflab worker`, `../prototype/README.md`)가 켜져 있을 때만 쓴다. 꺼져 있으면 분석은 미리 만든 결과·예시를,
+요약·추천은 '실시간 … 꺼짐 · 외부로 보내지 않음'을 보여 준다. 작업 중 새로고침하거나 다른 화면으로 가도 서버에서 계속 처리되고, 돌아오면 진행 상황을 이어서 보여 준다.
 
-E2E (실시간): `e2e/e2e_live.py <스크린샷 폴더>`. 새 DB·API(:8766)·가짜 작업자(`e2e/fake_worker.py`, 외부 호출 없음)를 직접 띄운다. 2026-11-17 기준 23개 항목 통과 (보내는 내용 안내, 진행 단계, 추천·관심 없음, 실시간 분석 출처 표시, 한국어 근거의 "근거 부족" 이유, 영어 실제 발표의 인용 확인, 요약 생성, 프로필 변경 안내(분석·추천), 새로고침 후 진행 상황 이어 보기, 작업자가 꺼지면 안내, 휴대폰 폭, JS 오류 없음).
+## 예전 화면과 나란히 보기
 
-E2E: `e2e/e2e_react.py` (Playwright + 설치된 Chrome). 2026-11-10 기준 31개 항목 통과 (로그인 오류, 실제/가상 표시, 일정 저장·전환, 슬라이드 이미지·이동, 분석·근거 이동·저장·피드백, 노트 자동 저장, 입력 중 자동 저장에도 글자 유지, 저장 항목 근거 상태, 세션이 끊기면 로그인으로 → 못 보낸 노트를 다시 로그인 후 저장, 다른 탭에서 계정이 바뀌면 그 계정으로 저장 안 함, 요약, 프로필, 프로필 불일치 안내, 이미지 실패 시 텍스트 대체, 휴대폰 폭 가로 넘침 없음, JS 오류 없음).
+같은 API·같은 DB에 예전 화면(:5173)과 새 화면(:5174)을 함께 붙인다. API는 이 worktree의 backend로 띄운다
+(새 화면이 쓰는 `GET /api/conferences/<slug>/research`가 여기에만 있고, 예전 화면이 쓰는 API는 그대로임).
 
-권한 검사는 서버가 한다 (AGENTS.md §3). 화면은 서버가 준 데이터만 보여 준다.
+```bash
+# 1) API :8000 (이 worktree). DB가 없으면 먼저 만든다 (seed + 실제 공개 발표 묶음)
+cd ~/dev/conflab-ui-v4/conference-lab/backend
+.venv.nosync/bin/python -m conflab_db.seed data.nosync/conflab.db
+.venv.nosync/bin/python -m conflab_api.real_demo data.nosync/conflab.db data.nosync/real_demo_pack.json
+CONFLAB_IMAGE_ROOT="$HOME/Library/Mobile Documents/com~apple~CloudDocs/computer_science/3/2/졸프/conference-lab/prototype/data.nosync/extracted" \
+  .venv.nosync/bin/uvicorn conflab_api.app:app --port 8000
 
-주소 (해시 라우터):
-- `#/` 내 학회 목록 · 새 학회 만들기 · 참가 코드로 입장
-- `#/c/<slug>/` 시간표, `#/c/<slug>/mine` 내 일정, `#/c/<slug>/talk/<id>` 발표
-- `#/c/<slug>/admin/members|schedule|info` 관리 (그 학회 주최자에게만 우상단 `관리` 버튼)
-- 예전 주소 `#/mine`, `#/talk/<id>`는 `VITE_CONF_SLUG`(기본 `acl2026-fictional`) 학회로 옮긴다.
+# 2) 예전 화면 :5173 (원래 폴더, 새 터미널)
+cd "$HOME/Library/Mobile Documents/com~apple~CloudDocs/computer_science/3/2/졸프/conference-lab/frontend" && npm run dev
 
-관리 화면 E2E: `e2e/e2e_admin.py <새 시드 DB> <스크린샷 폴더>` (2026-11-17 기준 18개 항목 통과: 관리 버튼 노출, 예전 주소 이동, 새 학회, 멤버 추가·임시 비밀번호, CSV 전부 취소, 호실·세션·발표·발표자 연결, 세션 밖 시간 오류, 시간표 반영, 참가 코드 입장, 임시 비밀번호 로그인, 삭제 미리 보기·삭제, 마지막 주최자 보호, 휴대폰 폭, JS 오류 없음).
+# 3) 새 화면 :5174 (이 worktree, 새 터미널)
+cd ~/dev/conflab-ui-v4/conference-lab/frontend && CONFLAB_API=http://127.0.0.1:8000 npm run dev -- --port 5174
+```
 
-보내지 못한 노트 (세션 끊김·연결 끊김)는 이 브라우저의 `localStorage`(`conflab:pending-notes`)에 사용자 ID별로 남는다.
+- 예전: http://localhost:5173/app/ · 새: http://localhost:5174/app/ (가상 계정 `attendee@example.com` / `seed-password`)
+- 실제 공개 발표의 슬라이드 그림은 원래 폴더의 `prototype/data.nosync/extracted`에만 있어서 `CONFLAB_IMAGE_ROOT`로 가리킨다 (없으면 추출 텍스트로 대신 보임).
+- 두 화면은 로그인 쿠키를 각자 가진다 (포트가 달라서). 한쪽에서 바꾼 일정·노트는 다른 쪽에서 새로고침하면 보인다.
+
+## E2E (Playwright + 설치된 Chrome, 2026-11-18 기준 모두 통과)
+
+- `e2e/e2e_react.py <스크린샷 폴더>` — **50개**. `npm run build` 뒤 새 DB(seed + 실제 데모 묶음)로 uvicorn을 :8765에 띄우고 실행 (작업자 없음).
+  로그인 오류 · 학회 1개면 홈으로 · 실제/가상 표시 · ☆ 저장 · 일정 상태 바꾸기 · 슬라이드 그림·이동 · 미리 만든 결과(사실·AI 제안·모델) · 근거 칩 · 담아서 저장 ·
+  피드백 · 노트 자동 저장(입력 중에도 글자 유지) · 세션 끊김 → 다시 로그인 후 노트 저장 · 다른 탭 계정 바뀜 → 저장 거부 · 요약 · 프로필 불일치 안내 ·
+  그림 실패 시 텍스트 · 휴대폰 폭 · JS 오류 없음, 그리고 v4 흐름: 홈 다음 내 발표 겹침 → [이것만 참석] → 되돌리기(시연 시계 10:52) ·
+  시간표 지난 시간 접기와 열기 · 작업자 없는 추천 거르기 · 휴대폰 담기 트레이 → 내 연구에 저장 → 내 연구에 보임 · 근거 시트 열기/Esc 닫기와 포커스 복귀 ·
+  320px 거르기 막대·머리줄 겹침 없음.
+- `e2e/e2e_live.py <스크린샷 폴더>` — **31개**. 새 DB·API(:8766, `CONFLAB_LIVE_PORT`)·가짜 작업자(`e2e/fake_worker.py`, 외부 호출 없음)를 직접 띄운다.
+  작업자 python은 `CONFLAB_PROTO_PY`(기본 `prototype/.venv.nosync/bin/python`). 보내는 내용 안내 · 진행 단계 · 추천과 '관심 없음'(되돌리기 · 9초 뒤 서버 기록) ·
+  시간표 추천 거르기(데스크톱 패널 · 휴대폰 이유 줄) · 노트는 고를 때만 보내고 다음 실행에서 다시 꺼짐 · 실시간 분석 출처 · 한국어 근거의 '근거 부족' 이유 ·
+  영어 실제 발표의 인용 확인 · 요약 생성 · 프로필 변경 안내(분석·추천) · 새로고침 후 진행 이어 보기 · 작업자가 꺼지면 안내 · 휴대폰 폭 · JS 오류 없음.
+- `e2e/e2e_admin.py <새 시드 DB> <스크린샷 폴더>` — **18개** (CONFLAB_BASE로 주소 변경). 관리 메뉴 노출(계정 ▾) · 예전 주소 이동 · 새 학회 · 멤버 추가·임시 비밀번호 ·
+  CSV 전부 취소 · 호실·세션·발표·발표자 연결 · 세션 밖 시간 오류 · 시간표 반영 · 참가 코드 입장 · 임시 비밀번호 로그인 · 삭제 미리 보기·삭제 · 마지막 주최자 보호 · 휴대폰 폭 · JS 오류 없음.
+
+## 보내지 못한 노트
+
+세션 끊김·연결 끊김으로 보내지 못한 노트는 이 브라우저의 `localStorage`(`conflab:pending-notes`)에 사용자 ID별로 남는다.
 - 같은 사용자가 다시 로그인하거나 새로고침하면 서버로 보내고 지운다. 다른 사용자로 로그인하면 보내지 않는다.
 - 다른 기기에서 그 뒤에 더 새로 쓴 노트가 있으면 덮지 않고 버린다 (서버가 `written_at`과 비교).
 - 로그아웃하면 먼저 보내 보고, 남은 것은 브라우저에서 지운다.
