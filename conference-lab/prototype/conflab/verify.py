@@ -242,12 +242,15 @@ def _normalized_fact(fact: dict) -> dict:
 
 
 def verify_record(record: dict, slides_by_id: dict[str, dict], talk_title: str, scorer: Scorer | None,
-                  judge: Judge | None = None, threshold: float = 0.5, uncertain: tuple[float, float] = (0.2, 0.8)) -> dict:
+                  judge: Judge | None = None, threshold: float = 0.5, uncertain: tuple[float, float] = (0.2, 0.8),
+                  semantic_ok: Callable[[str], bool] | None = None) -> dict:
     """분석 결과 1건(B1·ours)의 facts에 검증 결과를 붙인 새 dict를 돌려준다.
 
     - 판정 모델이 있으면 코드 검사를 통과한 fact를 모두 판정한다 (사용자에게 보이는 text가 한국어이므로, §4.5).
       MiniCheck가 VETO 미만이면 판정이 "지지"여도 근거 부족.
     - 판정 모델이 없으면 MiniCheck(claim_en) ≥ threshold면 확인됨. 한국어 text의 의미는 확인하지 못했다고 남긴다.
+    - semantic_ok(근거 텍스트)가 False인 fact(예: 한국어 슬라이드, MiniCheck는 영어 전용)는 MiniCheck를 쓰지 않는다.
+      판정 모델이 있으면 판정만으로, 없으면 "semantic_unavailable"로 근거 부족.
     """
     deck_id = record["deck_id"]
     pid = record.get("profile_id", "")
@@ -258,11 +261,14 @@ def verify_record(record: dict, slides_by_id: dict[str, dict], talk_title: str, 
     facts = []
     checks = [code_check(f, deck_id, slides_by_id, provided) for f in raw_facts]
     passed = [i for i, c in enumerate(checks) if c.ok]
+    premises = {i: premise(talk_title, [e["slide_id"] for e in raw_facts[i]["evidence"]], slides_by_id) for i in passed}
+    skipped = {i for i in passed if semantic_ok is not None and not semantic_ok(premises[i])}
+    scored = [i for i in passed if i not in skipped]
     probs: dict[int, float] = {}
-    if scorer is not None and passed:
-        docs = [premise(talk_title, [e["slide_id"] for e in raw_facts[i]["evidence"]], slides_by_id) for i in passed]
-        claims = [raw_facts[i].get("claim_en") or raw_facts[i].get("text", "") for i in passed]
-        probs = dict(zip(passed, scorer.score(docs, claims), strict=True))
+    if scorer is not None and scored:
+        docs = [premises[i] for i in scored]
+        claims = [raw_facts[i].get("claim_en") or raw_facts[i].get("text", "") for i in scored]
+        probs = dict(zip(scored, scorer.score(docs, claims), strict=True))
     for i, fact in enumerate(raw_facts):
         c = checks[i]
         v: dict = {"code": {"ok": c.ok, "reasons": c.reasons, "evidence": c.evidence}}
@@ -271,7 +277,9 @@ def verify_record(record: dict, slides_by_id: dict[str, dict], talk_title: str, 
         if c.ok:
             p = probs.get(i)
             v["minicheck"] = None if p is None else round(p, 4)
-            if p is None:
+            if i in skipped:
+                reasons.append("semantic_unavailable")
+            elif p is None:
                 reasons.append("no_semantic_check")
             if judge is not None:
                 cited = [e["slide_id"] for e in fact["evidence"]]

@@ -328,3 +328,16 @@ details.loc > :last-child { margin-bottom: 14px; }
 .floor svg { width: 100%; height: auto; display: block; }
 .floor .room { cursor: pointer; outline: none; }
 .floor .room:hover rect:first-child, .floor .room:focus-visible rect:first-child { stroke: var(--accent); }
+
+/* Live AI recommendations and progress */
+.tag.ai { color: var(--ai); border-color: var(--ai); }
+.recs { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 8px 0 16px; }
+.rechead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .rechead h2 { margin: 0; }
+.reclist { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.rec { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--ai-soft); display: flex; flex-direction: column; gap: 4px; }
+.rec .title { color: var(--text); } .rec .btn { align-self: flex-start; }
+.reason { margin: 4px 0; font-size: 14px; }
+.send { border-style: dashed; }
+.progress .steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; font-size: 13px; color: var(--muted); }
+.progress .steps span { padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; }
+.progress .steps span.on { color: var(--accent); border-color: var(--accent); font-weight: 700; }

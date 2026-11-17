@@ -80,8 +80,39 @@ cd ../backend && uv run python -m conflab_api.real_demo data.nosync/conflab.db d
 
 - 105호 "실제 자료 데모" 세션(11:00–11:20)에 발표가 생긴다. `talk.demo_label`이 있어서 화면에 "(가상)" 대신 "실제 공개 발표자료 · 실제 파이프라인 결과"가 붙는다 (마이그레이션 `002_real_demo.sql`).
 - 슬라이드는 실제 PNG를 보여 준다 (`GET /api/slides/{id}/image`, 열람 권한 확인, `prototype/data.nosync/extracted` 아래 파일만, `CONFLAB_IMAGE_ROOT`로 바꿈).
-- "내 연구와 연결해 보기"는 미리 만든 결과(`prepared_analysis`)를 AI 게이트(`material.ai_usable_slides`)를 거쳐 저장한다. 추출 실패 슬라이드만 인용한 사실은 빠진다. 결과를 만든 프로필과 지금 프로필이 다르면 그 사실을 "근거 부족" 항목으로 알린다. 노트는 쓰지 않은 결과라 기록은 "노트 제외"로 남는다.
+- "내 연구와 연결해 보기"는 미리 만든 결과(`prepared_analysis`)를 AI 게이트(`material.ai_usable_slides`)를 거쳐 저장한다. 추출 실패 슬라이드만 인용한 사실은 빠진다. 결과를 만든 프로필과 지금 프로필이 다르면 결과 맨 위에 안내한다. 노트는 쓰지 않은 결과라 기록은 "노트 제외"로 남는다.
 - 데모 묶음에는 덱 텍스트가 들어 있어 `data.nosync/`에만 둔다 (커밋하지 않음).
+
+## 실시간 AI: 분석·요약·추천 (마이그레이션 `004_live_ai.sql`)
+
+API는 작업을 줄 세우기만 한다 (`ai_job`). LLM 호출·검증은 prototype의 작업자가 한다 (`../prototype/README.md` "웹 실시간 작업자").
+
+```bash
+# 터미널 1: API
+UV_PROJECT_ENVIRONMENT=.venv.nosync uv run uvicorn conflab_api.app:app --port 8000
+# 터미널 2: 작업자 (GEMINI_API_KEY는 환경 변수로만. 같은 DB 파일을 쓴다)
+cd ../prototype && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab worker
+```
+
+| 요청 | 작업자 켜짐 | 작업자 꺼짐 |
+|---|---|---|
+| `POST /api/talks/{id}/analysis` | 202 `{"job"}` → 지금 프로필로 실시간 분석 | 200 미리 만든 결과(실제 데모 발표) 또는 목업 예시(가상 발표) |
+| `POST /api/talks/{id}/summary` | 요약이 있으면 200 `{"summary"}`, 없으면 202 `{"job"}` | 요약이 있으면 200, 없으면 503 |
+| `POST /api/conferences/{slug}/recommendations` | 202 `{"job"}` | 503 |
+| `GET /api/jobs/{id}` | 상태·진행 단계, 끝나면 결과(`analysis` / `summary` / `recommendations`) | |
+
+- 작업자가 살아 있는지는 `worker_heartbeat`(5초마다 기록, 20초 넘게 없으면 꺼짐)로 본다.
+- AI 작업에 쓰는 자료는 `material.ai_usable_material`로 하나만 고른다: 게이트(AI 처리 허용·처리 완료·쓸 수 있는 슬라이드)를 통과하고, 요청한 사람이 볼 수 있는 자료. 모두가 보는 요약은 비공개(private) 자료로 만들지 않는다. 발표 화면도 같은 자료를 먼저 보여 줘서 근거 쪽 번호가 맞는다.
+  - 막히면 409 (`GATE_MESSAGES`), 볼 수 있는 AI 허용 자료가 없으면 403 (`not_viewable`). 시간표 표시도 사용자 기준이다.
+  - 작업자는 LLM을 부를 때마다 직전에 이 검사를 DB에서 다시 한다. 작업 중에 허용이 꺼지거나 파일이 바뀌면 보내지 않고 작업을 실패로 남긴다.
+- 분석·추천은 연구 프로필이 있어야 한다 (422). 요청한 때의 프로필을 작업에 담아, 기다리는 동안 프로필을 바꿔도 요청한 프로필로 만든다.
+- 같은 사용자의 같은 작업이 기다리는 중이면 새로 만들지 않는다 (중복 확인·한도·넣기를 한 쓰기 트랜잭션에서). 한 사람이 한 시간에 30개까지 (429, `jobs.HOURLY_LIMIT`).
+- 끝나지 않을 작업은 실패로 정리한다 (`jobs.expire`, 화면 요청 때와 작업자가 다음 작업을 가져갈 때): 작업자가 꺼졌을 때 기다리던 작업, 정리 없이 죽은 작업자가 처리하던 작업(다른 작업자가 살아 있어도), 15분 넘게 처리 중인 작업, 10분 넘게 기다린 작업. 정리할 것이 없으면 읽기만 해서 화면 요청이 쓰기 잠금을 기다리지 않는다.
+- 결과 저장과 작업 완료는 한 트랜잭션이다. 처리하는 동안 작업이 실패로 정리되었으면 결과도 남기지 않는다.
+- 작업은 요청한 사람만 볼 수 있다 (남의 작업은 없는 작업과 같이 404). 요약은 발표마다 하나라 다른 참가자도 같은 요약을 본다 (`talk_summary`). 요약을 만든 자료의 id·파일 해시가 지금과 다르면 보여 주지 않고 새로 만들 수 있다.
+- 분석 결과에는 만든 때의 프로필(`analysis.profile`)이 남는다. 지금 프로필과 다르면 결과 맨 위에 안내한다. 추천도 같다 (`recommendation_run.profile` → `stale`).
+- 사실마다 검증 결과 한 줄(`analysis_item.check_note`, 예: "한국어 자료라 의미 검사를 아직 하지 못함")을 보여 준다.
+- `/api/conferences/{slug}/mine`에 `recommendations`, `jobs.recommend`, `live_ai`가, `/api/talks/{id}`에 `jobs`, `live_ai`가 들어 있다 (새로고침해도 진행 중인 작업을 이어서 보여 준다).
 
 ## 사용법
 
@@ -97,7 +128,7 @@ tt = conference.timetable(conn, conference_id, "2026-10-15")
 ```
 
 - 모든 함수의 첫 인자는 `conn`이다. 결과는 `dict` 또는 `list[dict]`.
-- 실패하면 `conflab_db.errors`의 `NotFound`, `PermissionDenied`, `Conflict`, `ValidationError`, `AuthError` 중 하나를 던진다.
+- 실패하면 `conflab_db.errors`의 `NotFound`, `PermissionDenied`, `Conflict`, `ValidationError`, `RateLimited`, `AuthError` 중 하나를 던진다.
 
 ## 임베딩 (팀원용)
 
@@ -137,3 +168,5 @@ matrix = np.stack([np.frombuffer(b, dtype=np.float32) for b in blobs])
 
 - 이미 적용된 `001_init.sql`은 고치지 않는다.
 - `open_db`가 새 파일만 적용한다.
+
+마이그레이션 통합: `003_join_code.sql` 뒤에 `004_live_ai.sql`을 적용합니다. 기존 extraction 브랜치에서 실시간 AI를 버전 3으로 적용한 DB도 감지해 참가 코드만 추가하며 데이터를 유지합니다.

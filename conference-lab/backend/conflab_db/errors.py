@@ -21,5 +21,9 @@ class ValidationError(ConflabError):
     """Input breaks a schema or domain rule."""
 
 
+class RateLimited(ConflabError):
+    """The user asked for too much paid AI work in a short time."""
+
+
 class AuthError(ConflabError):
     """Login failed. The message never says whether the email or the password was wrong."""

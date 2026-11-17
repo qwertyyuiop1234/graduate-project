@@ -7,6 +7,7 @@ Rules enforced here (AGENTS.md §4.4, §4.5, §4.7):
 Whether a quote really appears in the slide is judged by the verifier (sub-project ⑤);
 its verdict arrives as evidence_status and is stored as given.
 """
+import json
 import sqlite3
 
 from . import _q
@@ -48,11 +49,14 @@ def _normalize(item: dict, talk_slides: dict[int, int]) -> tuple[dict, list[tupl
             raise ValidationError(f"slide {slide_id} failed extraction and cannot be evidence")
     if len(set(pairs)) != len(pairs):
         raise ValidationError("duplicate evidence in one item")
-    return {"kind": kind, "text": text, "evidence_status": status}, pairs
+    note = (item.get("check_note") or "").strip()[:200] or None
+    return {"kind": kind, "text": text, "evidence_status": status, "check_note": note}, pairs
 
 
 def save_analysis(conn: sqlite3.Connection, user_id: int, talk_id: int, *, gen_mode: str, model_id: str,
-                  items: list[dict], temperature: float | None = None, included_notes: bool = False) -> int:
+                  items: list[dict], temperature: float | None = None, included_notes: bool = False,
+                  profile: dict | None = None) -> int:
+    """profile: the research profile the result was generated from (live results). None for prepared ones."""
     get_talk(conn, talk_id)
     if gen_mode not in GEN_MODES:
         raise ValidationError(f"gen_mode must be one of {GEN_MODES}: {gen_mode!r}")
@@ -64,13 +68,16 @@ def save_analysis(conn: sqlite3.Connection, user_id: int, talk_id: int, *, gen_m
     normalized = [_normalize(item, talk_slides) for item in items]
     analysis_id = _q.insert(
         conn,
-        "INSERT INTO analysis(user_id, talk_id, gen_mode, model_id, temperature, included_notes) VALUES (?, ?, ?, ?, ?, ?)",
-        (user_id, talk_id, gen_mode, model_id, temperature, int(included_notes)))
+        "INSERT INTO analysis(user_id, talk_id, gen_mode, model_id, temperature, included_notes, profile)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (user_id, talk_id, gen_mode, model_id, temperature, int(included_notes),
+         None if profile is None else json.dumps(profile, ensure_ascii=False)))
     for position, (item, pairs) in enumerate(normalized):
         item_id = _q.insert(
             conn,
-            "INSERT INTO analysis_item(analysis_id, position, kind, text, evidence_status) VALUES (?, ?, ?, ?, ?)",
-            (analysis_id, position, item["kind"], item["text"], item["evidence_status"]))
+            "INSERT INTO analysis_item(analysis_id, position, kind, text, evidence_status, check_note)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (analysis_id, position, item["kind"], item["text"], item["evidence_status"], item["check_note"]))
         for slide_id, quote in pairs:
             _q.insert(conn, "INSERT INTO analysis_evidence(item_id, slide_id, quote) VALUES (?, ?, ?)",
                       (item_id, slide_id, quote))
@@ -81,6 +88,7 @@ def get_analysis(conn: sqlite3.Connection, actor_id: int, analysis_id: int) -> d
     a = _q.get(conn, "SELECT * FROM analysis WHERE id = ?", (analysis_id,), "analysis")
     if a["user_id"] != actor_id:
         raise PermissionDenied("analysis results are visible only to their owner")
+    a["profile"] = None if a.get("profile") is None else json.loads(a["profile"])
     items = _q.many(conn, "SELECT * FROM analysis_item WHERE analysis_id = ? ORDER BY position", (analysis_id,))
     a["items"] = _with_evidence(conn, items)
     return a

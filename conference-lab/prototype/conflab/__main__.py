@@ -559,7 +559,8 @@ def main(argv: list[str] | None = None) -> int:
     re_.add_argument("--out", type=Path, default=paths.RUNS_DIR / "retrieval_metrics.tsv")
     re_.set_defaults(func=cmd_retrieval_eval)
 
-    from .cli_ai import add_b2_parsers, add_compare_parser, add_demo_parser, add_eval_parsers, add_parsers, add_stage3_parsers
+    from .cli_ai import (add_b2_parsers, add_compare_parser, add_demo_parser, add_eval_parsers, add_parsers,
+                         add_stage3_parsers, add_worker_parser)
 
     add_parsers(sub)
     add_eval_parsers(sub)
@@ -567,6 +568,7 @@ def main(argv: list[str] | None = None) -> int:
     add_stage3_parsers(sub)
     add_compare_parser(sub)
     add_b2_parsers(sub)
+    add_worker_parser(sub)
 
     args = p.parse_args(argv)
     return args.func(args)

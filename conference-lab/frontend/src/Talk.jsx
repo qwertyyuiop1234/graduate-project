@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, dropPending, GIVE_UP, hhmm, keepPending, readPending } from "./api.js";
+import { api, dropPending, GIVE_UP, hhmm, keepPending, readPending, waitJob } from "./api.js";
 import { AI_REASON, AiMark, aiReason, Speaker, StarButton } from "./Timetable.jsx";
 
 // DB 시각(UTC, "YYYY-MM-DD HH:MM:SS" 또는 "…T…")을 이 기기 시간으로
@@ -10,6 +10,19 @@ const localTime = (ts) => {
 
 const KIND = { idea: "적용 아이디어", condition: "적용 전 확인할 조건·한계", follow_up: "작은 후속 실험" };
 const FEEDBACK = [["useful", "유용함"], ["wrong_evidence", "근거 틀림"], ["irrelevant", "관련 없음"]];
+const STEPS = ["① 근거 조회", "② 근거 기반 생성", "③ 인용 검증"];
+// 결과가 어디서 왔는지 (backend real_analysis.source_of)
+const SOURCE = { live: "실시간 생성", prepared: "미리 만든 결과", example: "예시 결과 (가상)" };
+
+function Progress({ step, steps }) {
+  return (
+    <div className="info progress" role="status" aria-live="polite">
+      <b>{step || "대기 중"}</b>
+      {steps && <div className="steps">{steps.map((x) => <span key={x} className={x === step ? "on" : ""}>{x}</span>)}</div>}
+      <div className="muted small">1–2분 걸릴 수 있음 · 다른 화면으로 가도 계속 처리됨</div>
+    </div>
+  );
+}
 
 // 슬라이드 이미지가 없는 (가상) 자료는 추출 텍스트 "제목 · 항목 / 항목"을 목업처럼 제목·불릿·차트로 그린다
 const CHART_RE = /^[^:,]+: [\d.]+(, [^:,]+: [\d.]+)+$/;
@@ -63,12 +76,20 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
   const [cur, setCur] = useState(1);
   const [tab, setTab] = useState("link");
   const [running, setRunning] = useState(false);
+  const [step, setStep] = useState(null); // 실시간 분석 진행 단계
+  const [sumStep, setSumStep] = useState(null); // 요약 작업 진행 단계 (null = 안 하는 중)
   const [withNotes, setWithNotes] = useState(false); // 분석할 때마다 다시 고른다 (§4.3)
   const [picked, setPicked] = useState({});
   const [drafts, setDrafts] = useState({}); // 쪽 번호 → 입력 중인 노트. 서버 응답으로 덮어쓰지 않는다
   const [memoDraft, setMemoDraft] = useState("");
   const [showAbs, setShowAbs] = useState(false);
   const noteTimers = useRef({}); // 저장 대상(슬라이드 id 또는 memo)마다 따로 기다린다
+  const gone = useRef(false); // 화면을 떠나면 작업 상태 확인을 멈춘다
+  const following = useRef(new Set()); // 이미 상태를 확인 중인 작업 (같은 작업을 두 번 따라가지 않게)
+  useEffect(() => { // StrictMode(개발)는 마운트를 두 번 하므로 다시 들어올 때 되돌린다
+    gone.current = false;
+    return () => { gone.current = true; };
+  }, []);
 
   // 노트 입력값(drafts·memoDraft)은 처음 한 번만 서버 값으로 채운다. 그 뒤 다시 불러와도 입력 중인 글을 덮지 않는다
   const reload = async () => {
@@ -83,6 +104,9 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
       const pend = Object.values(readPending()).filter((p) => p.userId === me?.id && p.talkId === talkId);
       setMemoDraft(pend.find((p) => p.slideId === null)?.body ?? (data.memo || ""));
       setDrafts(Object.fromEntries(pend.filter((p) => page[p.slideId]).map((p) => [page[p.slideId], p.body])));
+      // 새로고침 전에 요청한 작업이 아직 끝나지 않았으면 계속 진행 상황을 보여 준다
+      if (data.jobs?.analysis) follow(data.jobs.analysis.id);
+      if (data.jobs?.summary) followSummary(data.jobs.summary.id);
     }).catch((e) => notify(`불러오지 못함 · ${e.message}`));
   }, [talkId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -127,17 +151,65 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
     }, 500);
   };
 
+  // 실시간 분석 작업이 끝날 때까지 기다렸다가 결과를 다시 읽는다
+  async function follow(jobId) {
+    if (following.current.has(jobId)) return;
+    following.current.add(jobId);
+    setRunning(true);
+    setStep("대기 중");
+    try {
+      const r = await waitJob(jobId, { onStep: setStep, cancelled: () => gone.current });
+      if (r) {
+        await reload();
+        setPicked({});
+      }
+    } catch (e) {
+      if (!gone.current) notify(e.status === "job" ? `분석하지 못함 · ${e.message}` : `분석 실패 · ${e.message}`);
+    }
+    following.current.delete(jobId);
+    setStep(null);
+    setRunning(false);
+  }
+
+  async function followSummary(jobId) {
+    if (following.current.has(jobId)) return;
+    following.current.add(jobId);
+    setSumStep("대기 중");
+    try {
+      const r = await waitJob(jobId, { onStep: setSumStep, cancelled: () => gone.current });
+      if (r) await reload();
+    } catch (e) {
+      if (!gone.current) notify(`요약하지 못함 · ${e.message}`);
+    }
+    following.current.delete(jobId);
+    setSumStep(null);
+  }
+
   const run = async () => {
     setRunning(true);
     try {
-      await api("POST", `/api/talks/${talkId}/analysis`, { include_notes: withNotes });
-      await reload();
+      const r = await api("POST", `/api/talks/${talkId}/analysis`, { include_notes: withNotes });
+      setWithNotes(false);
+      if (r.job) return follow(r.job.id); // 작업자가 처리한다
+      await reload(); // 작업자가 꺼져 있으면 미리 만든 결과·예시를 바로 받는다
       setPicked({});
     } catch (e) {
-      notify(e.status === 409 ? e.message : `분석 실패 · ${e.message}`);
+      notify(e.status === 409 || e.status === 422 || e.status === 429 ? e.message : `분석 실패 · ${e.message}`);
     }
     setWithNotes(false);
     setRunning(false);
+  };
+
+  const makeSummary = async () => {
+    setSumStep("대기 중");
+    try {
+      const r = await api("POST", `/api/talks/${talkId}/summary`);
+      if (r.job) return followSummary(r.job.id);
+      await reload();
+    } catch (e) {
+      notify(`요약하지 못함 · ${e.message}`);
+    }
+    setSumStep(null);
   };
 
   const feedback = async (itemId, label) => {
@@ -231,7 +303,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
             !canAI ? (
               <div className="info">{blocked}</div>
             ) : running ? (
-              <div className="info">① 근거 조회 → ② 근거 기반 생성 → ③ 인용 검증 중…</div>
+              <Progress step={step || STEPS.join(" → ")} steps={step ? STEPS : null} />
             ) : !result ? (
               <div>
                 <div className="ctx">
@@ -239,12 +311,18 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
                   <label><input type="checkbox" checked={withNotes} onChange={(e) => setWithNotes(e.target.checked)} /> 내 슬라이드 노트도 포함 ({Object.keys(d.notes || {}).length}개) · 분석할 때마다 선택</label>
                 </div>
                 <button className="btn primary block" id="runA" onClick={run}>내 연구와 연결해 보기</button>
+                {d.live_ai ? (
+                  <div className="info small send">누르면 내 연구 프로필(주제·문제·키워드)과 이 발표의 슬라이드 텍스트{withNotes ? ", 내 노트" : ""}를 Google Gemini API로 보내 실시간으로 분석함. AI 처리를 허용한 자료만 보냄.</div>
+                ) : (
+                  <div className="info small">실시간 AI 작업자가 꺼져 있음 · 미리 만든 결과(실제 공개 발표)나 예시(가상 발표)를 보여 줌.</div>
+                )}
                 <div className="info small">사실은 근거 슬라이드와 함께, AI 제안은 따로 표시. AI는 연구의 타당성·독창성을 판정하지 않음.</div>
               </div>
             ) : (
               <div>
                 {result.notice && <div className="info warn" role="note"><b>안내</b> · {result.notice}</div>}
                 <div className="ctx done">
+                  <span className={`tag ${result.source === "live" ? "ok" : ""}`}>{SOURCE[result.source] || result.source}</span>{" "}
                   분석 맥락 · 연구 프로필 + 슬라이드 노트 {result.included_notes ? "포함" : "제외"} · {localTime(result.created_at)} 생성 · {result.model_id}
                   <button className="link" onClick={() => setD({ ...d, analysis: null })}>다시 설정</button>
                 </div>
@@ -255,6 +333,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
                     <input type="checkbox" aria-label="저장할 항목으로 선택" checked={!!picked[it.id]} onChange={(e) => setPicked({ ...picked, [it.id]: e.target.checked })} />
                     <div>
                       <span className={`k ${it.evidence_status === "verified" ? "ok" : "warn"}`}>사실 · {it.evidence_status === "verified" ? "인용 확인됨" : "근거 부족"}{it.saved ? " · 노트에 저장됨" : ""}</span>
+                      {it.check_note && <div className="muted small">{it.check_note}</div>}
                       <p>{it.text}</p>
                       {pageChips(it.pages, "cite")}
                       {fb(it)}
@@ -309,13 +388,21 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
             !canAI ? <div className="info">{blocked} 자료 기반 요약도 만들지 않음.</div>
                 : d.summary ? (
                   <div>
-                    <div className="info small">{d.summary.note} · {d.summary.model_id}</div>
+                    <div className="info small">{d.summary.note} · 문장마다 근거 슬라이드의 인용을 코드로 확인함 (의미 검사는 하지 않음) · {d.summary.model_id}</div>
                     {d.summary.sentences.map((x, i) => (
                       <div key={i} className="sumitem">{x.text} {x.evidence_status === "verified" ? pageChips(x.pages, "cite") : <span className="muted small">· 근거 부족</span>}</div>
                     ))}
                   </div>
+                ) : sumStep ? (
+                  <Progress step={sumStep} />
+                ) : d.live_ai ? (
+                  <div>
+                    <div className="info">자료 기반 요약이 아직 없음.</div>
+                    <button className="btn primary block" id="runS" onClick={makeSummary}>자료 기반 요약 만들기</button>
+                    <div className="info small send">누르면 이 발표의 제목·초록·슬라이드 텍스트를 Google Gemini API로 보냄 (연구 프로필·노트는 보내지 않음). 요약은 발표마다 하나로, 다른 참가자도 같은 요약을 봄.</div>
+                  </div>
                 ) : (
-                  <div className="info">자료 기반 요약이 아직 없음{t.demo_label ? "" : " (가상 발표 — 요약 데이터 없음)"}.</div>
+                  <div className="info">자료 기반 요약이 아직 없음 · 실시간 AI 작업자가 꺼져 있어 지금은 만들 수 없음.</div>
                 )
           )}
           </div>

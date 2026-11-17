@@ -954,3 +954,67 @@ def add_b2_parsers(sub) -> None:
     i.add_argument("--kits", type=Path, default=paths.DATA_DIR / "b2")
     i.add_argument("--analyses", type=Path, default=paths.ANALYSES_DIR)
     i.set_defaults(func=cmd_b2_import)
+
+
+# ---------- 웹 실시간 작업자 ----------
+
+def cmd_worker(args) -> int:
+    import logging
+
+    from .live import LexicalRetriever, NeuralRetriever, Worker, serve
+    from .llm import GEMINI_MODEL
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    if not args.db.exists():
+        print(f"{args.db} not found (create it with: cd ../backend && uv run python -m conflab_db.seed {args.db})", file=sys.stderr)
+        return 2
+    if args.model != GEMINI_MODEL:
+        print(f"note: model {args.model} is not the experiment model {GEMINI_MODEL}")
+    retriever = LexicalRetriever() if args.lexical else NeuralRetriever(device=args.device)
+    scorer_box: list = []
+
+    def scorer():
+        if args.no_minicheck:
+            return None
+        if not scorer_box:
+            from .verify import MiniCheckFT5
+            scorer_box.append(MiniCheckFT5(device=args.device))
+        return scorer_box[0]
+
+    def warm():
+        if not args.lexical:
+            retriever.warm()
+        s = scorer()
+        if s is not None:
+            s.score(["warm up"], ["warm"])
+        print("models loaded")
+
+    worker = Worker(args.db, retriever=retriever, scorer=scorer, cache_dir=args.llm_cache, log_path=args.llm_log,
+                    model=args.model, gen_mode=args.gen_mode, top_k=args.top_k, min_interval=args.min_interval)
+    print(f"worker {worker.name} · db {args.db} · gen_mode {args.gen_mode} · "
+          f"{'BM25' if args.lexical else 'rrf_all+rerank'} · {'no MiniCheck' if args.no_minicheck else 'MiniCheck'}")
+    done = serve(worker, poll=args.poll, once=args.once, warm=None if args.no_warm else warm)
+    print(f"processed {done} job(s)")
+    return 0
+
+
+def add_worker_parser(sub) -> None:
+    from .live import DEFAULT_DB, LIVE_DIR
+    from .llm import GEMINI_MODEL
+
+    w = sub.add_parser("worker", help="웹 실시간 AI 작업자: 분석·요약·추천 작업을 처리 (GEMINI_API_KEY 필요)")
+    w.add_argument("--db", type=Path, default=DEFAULT_DB, help="백엔드 SQLite (API 서버와 같은 파일)")
+    w.add_argument("--gen-mode", choices=("a", "b"), default="b",
+                   help="a = 검색한 슬라이드만, b = 덱 전체 + 검색 힌트 (기본, 중간보고 데모와 같음)")
+    w.add_argument("--top-k", type=int, default=8, help="검색 상위 슬라이드 수 (a: 넣을 슬라이드, b: 인용 후보 힌트)")
+    w.add_argument("--lexical", action="store_true", help="bge-m3·리랭커 대신 BM25만 (모델 없이 가볍게)")
+    w.add_argument("--no-minicheck", action="store_true", help="MiniCheck 없이 (모든 사실이 '근거 부족'으로 남는다)")
+    w.add_argument("--no-warm", action="store_true", help="모델을 첫 작업 때 올린다")
+    w.add_argument("--device")
+    w.add_argument("--once", action="store_true", help="기다리는 작업을 모두 처리하고 끝냄")
+    w.add_argument("--poll", type=float, default=1.0)
+    w.add_argument("--llm-cache", type=Path, default=LIVE_DIR / "llm_cache")
+    w.add_argument("--llm-log", type=Path, default=LIVE_DIR / "llm_log.jsonl")
+    w.add_argument("--min-interval", type=float, default=0.5, help="Gemini 요청 사이 최소 초 (유료 구간)")
+    w.add_argument("--model", default=GEMINI_MODEL)
+    w.set_defaults(func=cmd_worker)

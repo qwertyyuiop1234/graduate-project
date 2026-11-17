@@ -173,3 +173,17 @@ def talk_block(title: str, abstract: str) -> str:
 
 def slides_block(items: list[tuple[str, str]]) -> str:
     return "[발표자료 슬라이드]\n" + "\n\n".join(f"[slide_id: {sid}]\n{text}" for sid, text in items)
+
+
+# 웹 실시간 분석에서 사용자가 "내 슬라이드 노트도 포함"을 골랐을 때만 붙인다 (AGENTS §4.3, §5).
+# 비교 실험 조건에는 쓰지 않으므로 prompt_sha("analysis")에 넣지 않는다.
+NOTES_HEADER = ("[내 노트]\n연구자가 직접 쓴 메모다. 연구 맥락을 이해하는 데만 쓴다. "
+                "fact의 근거·인용으로 쓰지 않는다 (fact는 슬라이드 텍스트만 근거로 한다).")
+
+
+def notes_block(slide_notes: list[tuple[str, str]], memo: str = "") -> str:
+    lines = [NOTES_HEADER]
+    lines += [f"[slide_id: {sid}의 노트] {body.strip()}" for sid, body in slide_notes if body.strip()]
+    if memo.strip():
+        lines.append(f"[발표 전체 메모] {memo.strip()}")
+    return "\n".join(lines)

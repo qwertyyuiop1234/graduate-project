@@ -141,7 +141,7 @@ export default function App() {
   }
   if (me === null) return <><TopBar /><Login onDone={load} /></>;
 
-  const ctx = { me, conf, talks, saved, otherDays, conflictsOf, setSchedule, notify, profile: mine?.profile, base };
+  const ctx = { me, conf, talks, saved, otherDays, conflictsOf, setSchedule, notify, profile: mine?.profile, base, mine, refreshMine, openProfile: () => setShowProfile(true) };
   const isOrganizer = !!conf?.roles?.includes("organizer");
   return (
     <div className="app">
