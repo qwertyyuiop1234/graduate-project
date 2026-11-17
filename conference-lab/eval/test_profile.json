@@ -1,0 +1,9 @@
+{
+  "profile_id": "p00",
+  "note": "팀원 본인의 테스트 프로필 (prototype-spec §3.1, 원문 유지). 다른 사람 프로필은 eval/profiles/에 두고 커밋하지 않는다.",
+  "topic": "kv cache reuse / inference optimization",
+  "problem": "skillagent에서 kv cache reuse에 최적화된 skill schema",
+  "keywords": ["kv cache", "ai system", "inference optimization", "gpu programming", "llm"],
+  "decks": ["cacheslide-fast26", "epic-icml25", "kvlink-neurips25"],
+  "consent": {"llm": true, "judge": true, "commit_labels": true, "b2": true}
+}
