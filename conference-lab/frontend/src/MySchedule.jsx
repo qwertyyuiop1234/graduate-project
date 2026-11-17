@@ -15,7 +15,7 @@ import {
   Ico, Mark, NowChip, RealBadge, RoomBadge, StarButton, TalkMarks, availability, isReal, placeFloor, placeLabel, roomLabel,
   setQuery, talkAria,
 } from "./ui/index.js";
-import { floorsOf } from "./FloorPlan.jsx";
+import { FloorMap, floorsOf } from "./FloorPlan.jsx";
 import { useMyResearch } from "./Research.jsx";
 
 // '…으로/…로' (받침이 없거나 ㄹ이면 '로'). 숫자로 끝나면 읽는 소리로 (101 → 일 → 로)
@@ -153,7 +153,7 @@ export default function MySchedule(ctx) {
           {body}
         </div>
         {showRoute && (
-          <aside className="sch-r" aria-labelledby="sch-route-h">
+          <aside className="sch-r v4-sticky" aria-labelledby="sch-route-h">
             <RoutePanel ctx={ctx} mine={mine} dayCommons={dayCommons} />
           </aside>
         )}
@@ -330,7 +330,7 @@ function RoutePanel({ ctx, mine, dayCommons }) {
           {floors.map((f) => <SegmentedControlItem key={f} value={f} label={f} />)}
         </SegmentedControl>
       )}
-      {floor && <RouteFloor rooms={rooms} commons={commons} floor={floor} marks={marks} />}
+      {floor && <FloorMap rooms={rooms} commons={commons} floor={floor} marks={marks} />}
       <p className="v4-t-meta v4-ink2">예시 배치 · 실제 배치와 다를 수 있음</p>
       <ol className="sch-route">
         {steps.map((s) => (
@@ -342,35 +342,6 @@ function RoutePanel({ ctx, mine, dayCommons }) {
         ))}
       </ol>
       <p className="v4-t-meta v4-ink2">평면도에는 층을 아는 곳만 표시함</p>
-    </div>
-  );
-}
-
-/** 한 층의 예시 배치 (FloorMap과 같은 칸 모양) + 칸마다 이동 순서 번호. 번호는 글자로도 읽힌다 */
-function RouteFloor({ rooms, commons, floor, marks }) {
-  const cells = [
-    ...rooms.filter((r) => r.floor === floor).map((r) => ({ key: `r${r.id}`, code: r.code, name: r.name || `${r.code}호`, sub: r.track || "" })),
-    ...[...new Set(commons.map((c) => c.place).filter((p) => placeFloor(p) === floor))]
-      .map((p) => ({ key: `p${p}`, code: p, name: p.replace(/^\S*층\s+/, ""), sub: commons.filter((c) => c.place === p).map((c) => c.name).join(" · ") })),
-  ];
-  return (
-    <div className="v4-floor">
-      <p className="v4-floor-h">{floor}</p>
-      <ul className="v4-floor-grid sch-fp" aria-label={`${floor} 예시 배치`}>
-        {cells.map((c) => {
-          const ns = marks[c.code] || [];
-          return (
-            <li key={c.key} className={`v4-floor-cell ${ns.length ? "sch-fp-on" : ""}`}>
-              {ns.length > 0 && (
-                <span className="sch-fp-mks" aria-hidden="true">{ns.map((n) => <span key={n} className="sch-fp-mk">{n}</span>)}</span>
-              )}
-              <span className="v4-floor-name">{c.name}</span>
-              {c.sub && <span className="v4-floor-sub">{c.sub}</span>}
-              {ns.length > 0 && <VisuallyHidden>, 이동 순서 {ns.join(", ")}</VisuallyHidden>}
-            </li>
-          );
-        })}
-      </ul>
     </div>
   );
 }

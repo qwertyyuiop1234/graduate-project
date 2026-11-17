@@ -173,7 +173,7 @@ function Prov({ p, a }) {
   }
   return (
     <p id="talk-prov" className="talk-prov" tabIndex={-1}>
-      <span className="talk-prov-l">이 결과:</span> <Chip>{chip}</Chip>
+      <span className="talk-prov-l">이 결과:</span> <Chip className="v4-chip--line">{chip}</Chip>
       {rest.filter(Boolean).map((x) => <span key={x}> · {x}</span>)}
     </p>
   );

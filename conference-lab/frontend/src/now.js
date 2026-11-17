@@ -239,3 +239,17 @@ export function fmtIn(min) {
   const m = min % 60;
   return m ? `${h}시간 ${m}분 뒤` : `${h}시간 뒤`;
 }
+
+/**
+ * DB 시각(UTC, "YYYY-MM-DD HH:MM:SS") → 이 기기 시각. 오늘이면 'HH:MM', 아니면 'M.D HH:MM' (dateOnly면 'M.D').
+ * 결과를 만든 시각·추천을 만든 시각처럼 서버가 기록한 시각에 쓴다 (학회 벽시계가 아님).
+ */
+export function stamp(ts, { dateOnly = false } = {}) {
+  const d = new Date(`${String(ts || "").replace(" ", "T")}Z`);
+  if (Number.isNaN(d.getTime())) return "";
+  const p2 = (x) => String(x).padStart(2, "0");
+  const hm = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  const md = `${d.getMonth() + 1}.${d.getDate()}`;
+  if (dateOnly) return md;
+  return d.toDateString() === new Date().toDateString() ? hm : `${md} ${hm}`;
+}

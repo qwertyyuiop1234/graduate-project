@@ -1,12 +1,10 @@
 /* 시간표 (v4 명세 §3.3). 클래스 접두사 tt-. 색·크기는 --v4-* · Astryx 토큰만 쓴다.
    - 휴대폰(.tt-page--phone): 머리줄 48 아래 고정 막대 92(날짜 줄 46 + 거르기 줄 44) → 시간대 머리 40도 고정.
    - 데스크톱(.tt-page--desk): 머리줄 56 아래 격자 열 머리(약 62)가 고정. 목록 보기는 시간대 머리가 56에 고정.
-   - 고정 막대가 포커스를 가리지 않게 하는 여백은 html scroll-padding이 아니라 목록 안 요소의 scroll-margin으로 준다.
-     scroll-padding을 크게 주면 고정 막대 안 컨트롤(날짜·칩·학회 이름)에 포커스가 갈 때 브라우저가 그 컨트롤을
-     여백 밖으로 꺼내려고 페이지를 맨 위 근처까지 굴린다 (고정 요소라 아무리 굴려도 자리가 그대로이므로).
+   - 고정 막대가 포커스를 가리지 않게 하는 여백은 html scroll-padding이 아니라 목록 안 요소의 scroll-margin으로 준다
+     (앱 전체 규칙, index.css). 고정 막대(.tt-bar)와 추천 패널은 .v4-sticky라 여백 0.
    - 지난 발표·거르기에서 빠진 칸은 글자색만 ink-3 (opacity 안 씀). 2px 파랑 고리는 포커스만 뜻함. */
 
-html:has(.tt-page) { scroll-padding-top: 0; }
 /* 휴대폰: 머리줄 48 + 막대 92 + 시간대 머리 40 = 180 위, 하단 탭 60 아래를 비켜서 보인다 */
 .tt-page--phone .tt-list :is(a, button, [tabindex]), .tt-page--phone .tt-rectop :is(a, button, [tabindex]) {
   scroll-margin-top: 188px; scroll-margin-bottom: calc(var(--v4-bottom-nav) + 12px);
@@ -145,10 +143,8 @@ html:has(.tt-page) { scroll-padding-top: 0; }
 .tt-rechead { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
 .tt-rechead h2 { margin: 0; }
 .tt-rechead h2:focus-visible { outline-offset: 3px; border-radius: 4px; }
-.tt-rectools { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0 10px; }
-.tt-rectools .v4-send { margin-top: 0; }
-.tt-recnote { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--v4-ink); }
-.tt-recnote--muted { color: var(--v4-ink-2); }
+.tt-rectools { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0 10px; min-width: 0; }
+.tt-rectools .home-rec-tools { margin: 0; }
 
 .tt-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .tt-recpanel {

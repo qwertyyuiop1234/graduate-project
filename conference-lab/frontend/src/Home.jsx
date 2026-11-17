@@ -18,9 +18,9 @@ import {
   buildSlots, currentSlot, fmtDay, fmtIn, fmtRange, focusSlot, hhmm, isEnded, isLive, minutesUntil, nextSlot, sameDay, tsAbs,
 } from "./now.js";
 import {
-  Chip, FictionTag, Ico, Mark, NowChip, RealBadge, RoomBadge, TalkMarks, availability, isReal, roomLabel, talkAria,
+  Chip, FictionTag, Ico, Mark, NowChip, RealBadge, RecMark, RoomBadge, TalkMarks, availability, isReal, roomLabel, talkAria,
 } from "./ui/index.js";
-import Recs, { RecMark } from "./Recs.jsx";
+import Recs from "./Recs.jsx";
 import "./home.css";
 
 const ST_LABEL = { attend: "참석", material_only: "자료만 저장" };
@@ -653,13 +653,13 @@ export default function Home(ctx) {
   ) : phase.phase === "before" ? (
     <>
       <span>{fmtDay(start)} 시작</span><span className="home-sep" aria-hidden="true">·</span>
-      <Chip>학회 전 · D-{phase.dDay} · 오늘 {fmtDay(clock.day)}</Chip>
+      <Chip className="v4-chip--line">학회 전 · D-{phase.dDay} · 오늘 {fmtDay(clock.day)}</Chip>
     </>
   ) : (
     <>
       <span>{fmtDay(start)}{conf.conference.end_date && conf.conference.end_date !== start ? `–${fmtDay(conf.conference.end_date)}` : ""}</span>
       <span className="home-sep" aria-hidden="true">·</span>
-      <Chip>학회 끝남 · 오늘 {fmtDay(clock.day)}</Chip>
+      <Chip className="v4-chip--line">학회 끝남 · 오늘 {fmtDay(clock.day)}</Chip>
     </>
   );
   return (

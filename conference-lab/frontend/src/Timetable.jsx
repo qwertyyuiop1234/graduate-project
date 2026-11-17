@@ -4,7 +4,8 @@
 // - 데스크톱: 격자(열 = 호실, 줄 = 시작 시각) + '● 지금 HH:MM' 선. 추천 거르기를 켜면 오른쪽 추천 패널(340px). 목록 보기도 있음.
 // - 거르기·날짜·호실·지난 시간 펼침·보기 방식은 주소 쿼리에 둔다 (?day=&filter=mine|rec&room=&past=open&view=list|grid).
 // - 호실 색은 쓰지 않는다 (D13). 지난 발표·거르기에서 빠진 칸은 글자색만 ink-3 (흐리게 하지 않음, 색 테두리 없음).
-// - 추천은 mine.recommendations를 그대로 읽고, '관심 없음'은 ctx.dismissRec(추천 빼기 API)으로 보낸다.
+// - 추천은 홈과 같은 Recs.jsx(useRecommendations · RecTools)로 읽고 요청한다 (같은 작업 따라가기 · 같은 문구).
+//   '관심 없음'은 ctx.dismissRec: 바로 숨기고 [되돌리기], 잠시 뒤 서버에 기록한다 (ui/recs.js).
 import "./timetable.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
@@ -14,12 +15,12 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
 import { Popover } from "@astryxdesign/core/Popover";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { api, localTime, waitJob } from "./api.js";
-import { addDays, buildSlots, daysBetween, fmtDay, fmtIn, fmtRange, hhmm, isEnded, tsAbs } from "./now.js";
+import { addDays, buildSlots, daysBetween, fmtDay, fmtIn, fmtRange, hhmm, isEnded, stamp, tsAbs } from "./now.js";
 import {
-  Chip, Ico, Mark, NowChip, RealBadge, RoomBadge, SendLine, StarButton as Star, TalkMarks,
+  Chip, Ico, Mark, NowChip, RealBadge, RoomBadge, StarButton as Star, TalkMarks,
   availability, isReal, setQuery, speakerLabel, talkAria,
 } from "./ui/index.js";
+import { RecTools as RecActions, useRecommendations } from "./Recs.jsx";
 
 const LEGEND_KEY = "conflab:tt-legend-seen"; // 표시 설명은 처음 한 번만 자동으로 펼친다 (이 브라우저)
 const MAX_DAYS = 7;
@@ -53,64 +54,11 @@ function scrollBehavior() {
   }
 }
 
-// ---------------------------------------------------------------- 추천 작업 (다시 추천받기 · 새로고침 뒤 이어 보기)
-
-function useRecJob({ slug, mine, refreshMine, notify }) {
-  const pendingJob = mine?.jobs?.recommend;
-  const [step, setStep] = useState(null);
-  const gone = useRef(false);
-  const following = useRef(new Set()); // 같은 작업을 두 번 따라가지 않게 (개발 모드는 효과를 두 번 실행한다)
-  useEffect(() => { // StrictMode(개발)는 마운트를 두 번 하므로 다시 들어올 때 되돌린다
-    gone.current = false;
-    return () => { gone.current = true; };
-  }, []);
-
-  const follow = useCallback(async (jobId) => {
-    if (following.current.has(jobId)) return;
-    following.current.add(jobId);
-    setStep("대기 중");
-    try {
-      const r = await waitJob(jobId, { onStep: (s) => { if (!gone.current) setStep(s); }, cancelled: () => gone.current });
-      if (r) {
-        await refreshMine();
-        const n = r.recommendations?.items?.length;
-        notify(n ? `추천 ${n}개 새로 만듦` : "추천 새로 만듦");
-      }
-    } catch (e) {
-      if (!gone.current) {
-        notify(`추천하지 못함 · ${e.message}`, "error");
-        await refreshMine(); // 실패한 작업을 다시 '진행 중'으로 읽지 않게
-      }
-    }
-    following.current.delete(jobId);
-    if (!gone.current) setStep(null);
-  }, [refreshMine, notify]);
-
-  // 새로고침 전에(또는 홈에서) 요청한 추천이 아직 처리 중이면 이어서 따라간다
-  useEffect(() => {
-    if (pendingJob?.id && !following.current.has(pendingJob.id)) follow(pendingJob.id);
-  }, [pendingJob?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const ask = useCallback(async () => {
-    setStep("대기 중");
-    try {
-      const r = await api("POST", `/api/conferences/${slug}/recommendations`);
-      await follow(r.job.id);
-    } catch (e) {
-      notify(`추천하지 못함 · ${e.message}`, "error");
-      setStep(null);
-    }
-  }, [slug, follow, notify]);
-
-  return { step, ask };
-}
-
 // ---------------------------------------------------------------- 화면
 
 export default function Timetable(ctx) {
   const {
-    conf, clock, talks, talkList, rooms, commons, saved, mine, profile, recOf, isPhone, query, base, slug, otherDays,
-    dismissRec, openProfile, refreshMine, notify,
+    conf, clock, talks, talkList, rooms, commons, saved, mine, profile, recOf, isPhone, query, base, otherDays, dismissRec, openProfile,
   } = ctx;
   const c = conf.conference;
   const loadedDay = conf.timetable?.date || c.start_date;
@@ -127,10 +75,9 @@ export default function Timetable(ctx) {
   const dayCommons = useMemo(() => (dayLoaded ? commons : []), [dayLoaded, commons]);
   const timeline = useMemo(() => buildTimeline(dayTalks, dayCommons), [dayTalks, dayCommons]);
 
-  const rec = mine?.recommendations || null;
-  const recItems = useMemo(() => (rec?.items || []).filter((it) => talks[it.talk_id]).sort((a, b) => a.rank - b.rank), [rec, talks]);
-  const recElsewhere = (rec?.items || []).length - recItems.length; // 시간표는 첫날만 불러온다
-  const recJob = useRecJob({ slug, mine, refreshMine, notify });
+  // 추천: 홈과 같은 상태 (첫날 시간표에 있는 것만 순위 순, '관심 없음'으로 숨긴 것은 빠짐). 다른 날 추천은 개수만
+  const recState = useRecommendations(ctx);
+  const { rec, items: recItems, elsewhere: recElsewhere } = recState;
 
   const match = useCallback((t) => {
     if (room && t.room !== room) return false;
@@ -146,15 +93,14 @@ export default function Timetable(ctx) {
 
   // 추천 거르기에서 '관심 없음'을 누르면 줄이 사라지므로 포커스를 추천 머리로 돌린다
   const recHeadRef = useRef(null);
-  const dismiss = useCallback(async (id) => {
-    const ok = await dismissRec(id);
-    if (ok) recHeadRef.current?.focus();
+  const dismiss = useCallback((id) => {
+    if (dismissRec(id)) recHeadRef.current?.focus();
   }, [dismissRec]);
 
   const pick = (patch) => setQuery({ ...patch, past: null });
   const shared = {
     ctx, day, days, defaultDay, filter, room, counts, rooms, pick, dayLoaded, clock, timeline, match, pastOpen, base,
-    rec, recItems, recElsewhere, recJob, profile, mine, openProfile, dismiss, recHeadRef, otherDays, isPhone, talks,
+    rec, recItems, recElsewhere, recState, profile, mine, openProfile, dismiss, recHeadRef, otherDays, isPhone, talks,
   };
 
   // D10: 휴대폰은 진행 중 시간대(10분 이하로 남았으면 다음 시간대) 머리로 이동한다. 지난 시간을 펼쳐 들어왔으면 위에서 시작
@@ -183,7 +129,7 @@ export default function Timetable(ctx) {
     return (
       <main className="v4-main tt-page tt-page--phone">
         <VisuallyHidden><h1>시간표</h1></VisuallyHidden>
-        <div className="tt-bar">
+        <div className="tt-bar v4-sticky">
           <div className="tt-r1">
             <DaySeg {...shared} />
             <LegendButton {...shared} />
@@ -495,7 +441,7 @@ function SlotSection({ it, rows, live, next, focus, clock, filter, ctx, dismiss 
       <h2 className="tt-slot-h" id={id}>
         <span className="v4-tnum">{fmtRange(it.start, it.end)}</span>
         {live && <NowChip>진행 중</NowChip>}
-        {next && <Chip>다음 · {fmtIn(next.startAbs - clock.abs)}</Chip>}
+        {next && <Chip className="v4-chip--line">다음 · {fmtIn(next.startAbs - clock.abs)}</Chip>}
       </h2>
       <div className="tt-group">
         {rows.map((t) => <TalkRow key={t.id} t={t} clock={clock} ctx={ctx} withWhy={filter === "rec"} dismiss={dismiss} />)}
@@ -579,32 +525,18 @@ function RecHead({ rec, recItems, recHeadRef, id }) {
   return (
     <div className="tt-rechead">
       <h2 className="v4-t-section" id={id} ref={recHeadRef} tabIndex={-1}>추천 {recItems.length}</h2>
-      {rec?.created_at && <span className="v4-t-meta v4-ink2">{localTime(rec.created_at)} 프로필 기준</span>}
+      {rec?.created_at && <span className="v4-t-meta v4-ink2">{stamp(rec.created_at)} 프로필 기준</span>}
     </div>
   );
 }
 
-/** 추천 상태 줄 + [다시 추천받기] + SendLine */
-function RecTools({ rec, recItems, recElsewhere, recJob, profile, mine, openProfile, idPrefix }) {
-  if (!profile) return <ProfileMissing openProfile={openProfile} />;
-  const live = !!mine?.live_ai;
-  const busy = !!recJob.step;
-  const sendId = `${idPrefix}-send`;
+/** 추천 상태 줄 + [다시 추천받기] + SendLine (홈과 같은 RecTools) + 시간표만의 안내 (모두 뺌 · 다른 날 추천) */
+function RecTools({ ctx, rec, recItems, recElsewhere, recState, idPrefix }) {
   return (
     <div className="tt-rectools">
-      {rec?.stale && <p className="tt-recnote"><Ico name="info" />추천을 만든 뒤 프로필이 바뀜</p>}
-      {!rec && !busy && <p className="tt-recnote tt-recnote--muted">아직 추천 없음{live ? "" : " · 실시간 추천 꺼짐"}</p>}
-      {rec && recItems.length === 0 && recElsewhere === 0 && <p className="tt-recnote tt-recnote--muted">추천한 발표를 모두 관심 없음으로 뺌</p>}
-      {recElsewhere > 0 && <p className="tt-recnote tt-recnote--muted">다른 날 발표 {recElsewhere}개도 추천됨 · 이 화면은 첫날 시간표만 보여 줌</p>}
-      {busy && <p className="tt-recnote" role="status" aria-live="polite">추천 만드는 중 · {recJob.step}</p>}
-      {live || busy ? (
-        <>
-          <Button label={busy ? "추천 만드는 중" : rec ? "다시 추천받기" : "추천받기"} isLoading={busy} onClick={recJob.ask} aria-describedby={sendId} />
-          <SendLine kind="rec" id={sendId} />
-        </>
-      ) : rec ? (
-        <p className="tt-recnote tt-recnote--muted"><Ico name="na" />실시간 추천 꺼짐 · 저장된 추천을 보여 줌</p>
-      ) : null}
+      {rec && recItems.length === 0 && recElsewhere === 0 && <p className="home-rec-note">추천한 발표를 모두 관심 없음으로 뺌</p>}
+      {recElsewhere > 0 && <p className="home-rec-note">다른 날 발표 {recElsewhere}개도 추천됨 · 이 화면은 첫날 시간표만 보여 줌</p>}
+      <RecActions r={recState} ctx={ctx} idp={idPrefix} />
     </div>
   );
 }
@@ -626,7 +558,7 @@ function RecPanel(props) {
   };
   const goCell = (id) => document.getElementById(`tt-c-${id}`)?.focus();
   return (
-    <aside className="tt-recpanel" aria-labelledby="tt-rp-h">
+    <aside className="tt-recpanel v4-sticky" aria-labelledby="tt-rp-h">
       <RecHead {...props} id="tt-rp-h" />
       {recItems.length > 0 && (
         <ol className="tt-rplist">

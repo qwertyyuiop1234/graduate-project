@@ -37,6 +37,12 @@ export function NowChip({ children }) {
   return <span className="v4-now"><Ico name="dot" size={10} />{children}</span>;
 }
 
+/** 추천 표시 (D34): '◆ 추천 n'(AI 이유, 보라) / '추천 n · 초록 기준'(ink-2). r = ctx.recOf(id) */
+export function RecMark({ r }) {
+  if (!r) return null;
+  return r.ai ? <Mark icon="ai" tone="ai">추천 {r.rank}</Mark> : <Mark tone="muted">추천 {r.rank} · 초록 기준</Mark>;
+}
+
 /**
  * 발표 표시 줄 (D12): ⚠ 겹침 → ⊘ 근거 자료 없음/자료 미공개 → 실제 공개 발표자료 → ⎘ 자료만 저장 → ◆ 추천 n / 추천 n · 초록 기준.
  * 예외만 보여 주고, 화면 낭독기에는 '자료 있음, AI 분석 가능' 같은 긍정 상태도 읽어 준다.
@@ -59,11 +65,7 @@ export function TalkMarks({ talk, hide = {}, srPositive = true, layout = "inline
   if (isReal(talk) && !hide.real) items.push(<RealBadge key="real" />);
   if (!hide.saveOnly && ctx?.saved?.get(talk.id) === "material_only") items.push(<Mark key="mat" icon="saveonly" tone="muted">자료만 저장</Mark>);
   const r = hide.rec ? null : ctx?.recOf?.(talk.id);
-  if (r) {
-    items.push(r.ai
-      ? <Mark key="rec" icon="ai" tone="ai">추천 {r.rank}</Mark>
-      : <Mark key="rec" tone="muted">추천 {r.rank} · 초록 기준</Mark>);
-  }
+  if (r) items.push(<RecMark key="rec" r={r} />);
   const Tag = layout === "wrap" ? "div" : "span";
   if (!items.length && !(srPositive && !av)) return null;
   return (

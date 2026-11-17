@@ -12,7 +12,8 @@ import { DropdownMenu, DropdownMenuDivider, DropdownMenuItem } from "@astryxdesi
 import { api, ApiError, DEFAULT_SLUG, clearPending, flushPending } from "./api.js";
 import { conferencePhase, fmtDay, hhmm, isEnded, isLive, sameDay, syncDemoNow, tsAbs, useClock } from "./now.js";
 import {
-  BottomBarContext, Ico, LocationSheet, ShellContext, conflictGroups, findConflicts, roomLabel, routeOf, useHash, useIsPhone,
+  BottomBarContext, Ico, LocationSheet, ShellContext, conflictGroups, dismissRecommendation, findConflicts, roomLabel, routeOf, useHash,
+  useHiddenRecs, useIsPhone,
 } from "./ui/index.js";
 import Login from "./Login.jsx";
 import Home from "./Home.jsx";
@@ -21,6 +22,7 @@ import MySchedule from "./MySchedule.jsx";
 import Talk from "./Talk.jsx";
 import Research from "./Research.jsx";
 import ProfileDialog from "./ProfileDialog.jsx";
+import ProfileSetup, { laterKey } from "./ProfileSetup.jsx";
 import Admin from "./admin/Admin.jsx";
 import ConferenceList from "./admin/ConferenceList.jsx";
 
@@ -44,7 +46,7 @@ function Shell({ phone }) {
   const [conf, setConf] = useState(null);
   const [mine, setMine] = useState(null);
   const [error, setError] = useState("");
-  const [profileMode, setProfileMode] = useState(null); // null | "edit" | "setup"
+  const [profileOpen, setProfileOpen] = useState(false); // 연구 프로필 수정 창 (처음 입력은 profile-setup 화면)
   const [loc, setLoc] = useState(null); // 위치 시트 대상 (호실 코드 또는 장소 이름)
   const [bottomBar, setBottomBar] = useState(null);
   const [skipping, setSkipping] = useState(false);
@@ -174,7 +176,10 @@ function Shell({ phone }) {
   savedRef.current = saved;
   const conflicts = useMemo(() => findConflicts(talks, saved), [talks, saved]);
   const groups = useMemo(() => conflictGroups(talks, saved, conflicts), [talks, saved, conflicts]);
-  const recs = useMemo(() => new Map((mine?.recommendations?.items || []).map((it) => [it.talk_id, { ...it, ai: it.reason_source === "ai" }])), [mine]);
+  // '관심 없음'을 누르고 되돌리기를 기다리는 추천은 바로 뺀다 (ui/recs.js: 시간표 거르기·표시 줄·홈 추천이 같이 바뀜)
+  const hiddenRecs = useHiddenRecs();
+  const recs = useMemo(() => new Map((mine?.recommendations?.items || []).filter((it) => !hiddenRecs.has(it.talk_id))
+    .map((it) => [it.talk_id, { ...it, ai: it.reason_source === "ai" }])), [mine, hiddenRecs]);
   // 시간표는 첫날만 불러온다. 다른 날 저장한 발표는 개수만 알린다
   const shown = [...saved.keys()].filter((id) => talks[id]).length;
   const otherDays = saved.size - shown;
@@ -260,18 +265,8 @@ function Shell({ phone }) {
     }
   }, [talks, refreshMine, notify]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 추천에서 빼기 ('관심 없음', 평가 데이터로 남음)
-  const dismissRec = useCallback(async (id) => {
-    try {
-      await api("POST", `/api/recommendations/${id}/dismiss`);
-      await refreshMine();
-      notify("추천에서 뺌 · 관심 없음으로 기록함");
-      return true;
-    } catch (e) {
-      notify(`기록하지 못함 · ${e.message}`, "error");
-      return false;
-    }
-  }, [refreshMine, notify]);
+  // 추천에서 빼기 ('관심 없음', D9): 바로 숨기고 [되돌리기]. 되돌리지 않으면 잠시 뒤 서버에 기록한다 (평가 데이터로 남음)
+  const dismissRec = useCallback((id) => dismissRecommendation(id, { notify, refreshMine }), [refreshMine, notify]);
 
   const logout = async () => {
     try {
@@ -286,14 +281,14 @@ function Shell({ phone }) {
     }
   };
 
-  // §2.2: 연구 프로필이 없으면 처음 한 번 입력 창 ('나중에 입력' 가능, 이 탭에서는 다시 묻지 않음)
+  // §2.2: 연구 프로필이 없으면 홈 전에 처음 한 번 프로필 입력 화면 (#/c/<slug>/profile-setup, '나중에 입력' 가능, 이 탭에서는 다시 묻지 않음)
   useEffect(() => {
     if (!me || !mine || mine.profile || setupAsked.current || route.page !== "home") return;
     setupAsked.current = true;
     let later = false;
-    try { later = window.sessionStorage.getItem(`conflab:profile-later:${me.id}`) === "1"; } catch { /* 없음 */ }
-    if (!later) setProfileMode("setup");
-  }, [me, mine, route.page]);
+    try { later = window.sessionStorage.getItem(laterKey(me.id)) === "1"; } catch { /* 없음 */ }
+    if (!later) window.location.replace(`${base}/profile-setup`);
+  }, [me, mine, route.page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fictional = !!conf && (!!conf.conference.is_fictional || /\(가상\)/.test(conf.conference.name || ""));
   const BACK_LABEL = { home: "홈", timetable: "시간표", mine: "내 일정", research: "내 연구" };
@@ -307,7 +302,7 @@ function Shell({ phone }) {
     talks, talkList, rooms, commons, saved, otherDays, conflictsOf, conflictGroups: groups, recOf,
     clock, phase, myDay, fictional, isOrganizer, isPhone: phone, backTo,
     setSchedule, attendOnly, dismissRec, notify, refreshMine, reload: load,
-    openProfile: () => setProfileMode("edit"), openLocation: (target) => setLoc(target ?? null), logout,
+    openProfile: () => setProfileOpen(true), openLocation: (target) => setLoc(target ?? null), logout,
   } : null;
 
   // ---------------------------------------------------------------- 그리기
@@ -337,13 +332,14 @@ function Shell({ phone }) {
   else if (page === "timetable") body = <Timetable {...ctx} />;
   else if (page === "mine") body = <MySchedule {...ctx} />;
   else if (page === "research") body = <Research {...ctx} />;
+  else if (page === "profile-setup") body = <ProfileSetup {...ctx} />;
   else if (page === "talk") body = <Talk key={`${me.id}:${route.id}`} talkId={route.id} tab={route.tab} {...ctx} />;
   else if (page === "admin") {
     body = <div className="legacy"><Admin slug={slug} tab={route.adminTab} isOrganizer={isOrganizer} notify={notify} onChanged={load} base={base} /></div>;
   }
 
   const confMenu = <ConfMenu conf={conf} />;
-  const acctMenu = <AccountMenu me={me} ctx={ctx} base={base} isOrganizer={isOrganizer} onProfile={() => setProfileMode("edit")} onLogout={logout} phone={phone} />;
+  const acctMenu = <AccountMenu me={me} ctx={ctx} base={base} isOrganizer={isOrganizer} onProfile={() => setProfileOpen(true)} onLogout={logout} phone={phone} />;
   const navOn = (k) => (page === k ? "page" : undefined);
 
   return (
@@ -393,7 +389,7 @@ function Shell({ phone }) {
 
         {body}
 
-        {phone && ctx && page !== "admin" && (bottomBar ? <div className="v4-bbar">{bottomBar}</div> : (
+        {phone && ctx && page !== "admin" && page !== "profile-setup" && (bottomBar ? <div className="v4-bbar">{bottomBar}</div> : (
           <nav className="v4-bnav" aria-label="주 메뉴">
             {NAV.map(([k, label, ic, path]) => (
               <a key={k} href={`${base}/${path}`} aria-current={navOn(k)}><Ico name={ic} size={24} /><span>{label}</span></a>
@@ -402,14 +398,8 @@ function Shell({ phone }) {
         ))}
 
         {ctx && <LocationSheet target={loc} onClose={() => setLoc(null)} ctx={ctx} />}
-        <ProfileDialog isOpen={!!profileMode} mode={profileMode || "edit"} profile={mine?.profile}
-          onClose={() => {
-            if (profileMode === "setup") {
-              try { window.sessionStorage.setItem(`conflab:profile-later:${me.id}`, "1"); } catch { /* 없음 */ }
-            }
-            setProfileMode(null);
-          }}
-          onSaved={async () => { setProfileMode(null); await refreshMine(); notify("프로필 저장함"); }} />
+        <ProfileDialog isOpen={profileOpen} profile={mine?.profile} onClose={() => setProfileOpen(false)}
+          onSaved={async () => { setProfileOpen(false); await refreshMine(); notify("프로필 저장함"); }} />
       </BottomBarContext>
     </ShellContext>
   );
@@ -485,7 +475,7 @@ function NextPill({ ctx }) {
   const t = g.items[0];
   return (
     <a className="v4-pill" href={`${base}/talk/${t.id}`} aria-label={`다음 내 발표 ${hhmm(t.starts_at)}, ${roomLabel(t)}, ${t.title}`}>
-      <span className="v4-pill-t">다음 {hhmm(t.starts_at)} · {roomLabel(t)}</span><Ico name="chevR" />
+      <span className="v4-pill-t">다음 {hhmm(t.starts_at)}<span className="v4-pill-x"> · {roomLabel(t)}</span></span><Ico name="chevR" />
     </a>
   );
 }

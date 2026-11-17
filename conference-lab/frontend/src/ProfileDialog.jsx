@@ -1,4 +1,4 @@
-// 연구 프로필 입력·수정 (§3.1, §3.6). mode "setup"은 처음 1회 ('나중에 입력' 가능), "edit"은 수정.
+// 연구 프로필 입력·수정 (§3.1, §3.6). ProfileForm의 mode "setup"은 처음 1회 입력 화면(ProfileSetup, '나중에 입력' 가능), "edit"은 수정 창.
 // 휴대폰은 하단 시트, 데스크톱은 대화 상자 (공용 Sheet). 입력 칸은 ProfileForm으로 나눠 프로필 입력 화면(ProfileSetup)과 같이 쓴다.
 // 프로필은 나만 보고, 사용자가 추천·연결을 누를 때 그 요청에만 Google Gemini API로 보낸다 (AGENTS.md §11).
 import "./profile.css";
@@ -125,19 +125,14 @@ export function ProfileForm({ profile, mode = "edit", onSaved, onLater, idPrefix
   );
 }
 
-/** App이 여는 연구 프로필 창 (props는 App과 맞춘 그대로: isOpen · mode · profile · onClose · onSaved) */
-export default function ProfileDialog({ isOpen, mode = "edit", profile, onClose, onSaved }) {
+/** App이 여는 연구 프로필 수정 창 (처음 입력은 ProfileSetup 화면이 맡는다) */
+export default function ProfileDialog({ isOpen, profile, onClose, onSaved }) {
   const [opens, setOpens] = useState(0);
   useEffect(() => { if (isOpen) setOpens((n) => n + 1); }, [isOpen]);
-  const setup = mode === "setup";
   return (
     <Sheet isOpen={!!isOpen} onClose={onClose} purpose="form" height="hug" width={560}
-      title={setup ? "연구 프로필 입력" : "연구 프로필 수정"} subtitle={setup ? "추천과 내 연구 연결에 씀 · 30초" : "추천과 내 연구 연결에 씀"}
-      className="pf-sheet">
-      {isOpen && (
-        <ProfileForm profile={profile} mode={mode} resetKey={opens} idPrefix="pf"
-          onSaved={() => onSaved?.()} onLater={setup ? onClose : undefined} />
-      )}
+      title={profile ? "연구 프로필 수정" : "연구 프로필 입력"} subtitle="추천과 내 연구 연결에 씀" className="pf-sheet">
+      {isOpen && <ProfileForm profile={profile} mode="edit" resetKey={opens} idPrefix="pf" onSaved={() => onSaved?.()} />}
     </Sheet>
   );
 }

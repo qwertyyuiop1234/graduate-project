@@ -1,4 +1,5 @@
-// 발표 상세 (#/c/<slug>/talk/<id>[/link|slides|summary|saved][?ev=…&ref=…&rs=…&sl=…]) — v4 명세 §3.4, D15–D24, D38, D40.
+// 발표 상세 (#/c/<slug>/talk/<id>[/link|slides|summary|saved][?ev=…&ref=…&rs=…&sl=…&slide=…]) — v4 명세 §3.4, D15–D24, D38, D40.
+// ?slide=n: 그 쪽을 열어 둔다 (내 연구의 근거 칩 · 참고 슬라이드 링크).
 // 휴대폰: 앱바(‹ 들어온 곳 · 위치 · ★ 상태) → 머리 → 고정 탭 [내 연구 연결][슬라이드·노트][요약] → 내용. 담기 1개 이상이면 하단 탭 자리에 트레이.
 // 데스크톱: 머리 → 7:5 (왼쪽 고정 뷰어·썸네일·노트 / 오른쪽 탭 [내 연구 연결][요약][저장한 항목 n] + 트레이).
 // 서버가 준 것만 보여 준다 (권한·AI 게이트는 서버가 판단). AI 결과는 자동 저장하지 않고, 사용자가 담은 항목만 저장한다.
@@ -78,6 +79,12 @@ export default function Talk(ctx) {
       const usable = data.access === "ok" && !aiReason(tt);
       const ended = tt ? timeState(tt, clock) === "past" : false;
       setInitTab(!usable ? "slides" : ended || data.analysis ? "link" : "slides");
+      // 내 연구에서 근거 칩으로 들어왔으면 그 쪽을 연다 (데스크톱은 첫 근거 자동 보기 대신 그 쪽)
+      const want = Number(q.slide);
+      if (Number.isInteger(want) && want >= 1 && want <= (data.slides || []).length) {
+        setCur(want);
+        setTouched(true);
+      }
       // 새로고침 전에 요청한 작업이 아직 끝나지 않았으면 계속 진행 상황을 보여 준다
       if (data.jobs?.analysis) follow(data.jobs.analysis.id);
       if (data.jobs?.summary) followSummary(data.jobs.summary.id);
@@ -141,7 +148,7 @@ export default function Talk(ctx) {
 
   // ---------------------------------------------------------------- 주소 (탭 · 근거 시트)
   const goTab = (k, extra = {}) => {
-    window.location.replace(`${base}/talk/${talkId}/${k}${qs({ ...q, ev: null, ref: null, rs: null, sl: null, ...extra })}`);
+    window.location.replace(`${base}/talk/${talkId}/${k}${qs({ ...q, ev: null, ref: null, rs: null, sl: null, slide: null, ...extra })}`);
   };
   const closeSheet = () => setQuery({ ev: null, ref: null, rs: null, sl: null });
   const openEv = (id) => { setBandOff(false); setQuery({ ev: id, ref: null, rs: null, sl: null }); };
@@ -454,7 +461,7 @@ export default function Talk(ctx) {
         {appBar}
         <main className="v4-main talk-page">
           {head}
-          <div className="talk-tabs">
+          <div className="talk-tabs v4-sticky">
             <TabList value={phoneTab} onChange={(k) => goTab(k)} role="tablist" layout="fill" hasDivider>
               {PHONE_TABS.map(([k, label]) => <Tab key={k} value={k} label={label} panelId="talk-panel" />)}
             </TabList>
@@ -496,9 +503,9 @@ export default function Talk(ctx) {
     <main className="v4-main talk-page">
       {head}
       <div className="talk-grid">
-        <div className="talk-left">{left}</div>
+        <div className="talk-left v4-sticky">{left}</div>
         <div className="talk-right">
-          <div className="talk-tabs-d">
+          <div className="talk-tabs-d v4-sticky">
             <TabList value={deskTab} onChange={(k) => goTab(k)} role="tablist" layout="fill" hasDivider>
               {deskTabs.map(([k, label]) => <Tab key={k} value={k} label={label} panelId="talk-panel" />)}
             </TabList>
@@ -508,7 +515,7 @@ export default function Talk(ctx) {
             {panel}
           </section>
           {pickCount > 0 && (
-            <div className="talk-dtray">
+            <div className="talk-dtray v4-sticky">
               <Tray n={pickCount} saving={saving} onClear={() => setPicks([])} onSave={savePicks} desk />
             </div>
           )}

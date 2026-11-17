@@ -120,19 +120,8 @@ export const checkDetail = (it) => (String(it?.check_note || "").trim() || null)
 
 // ---------------------------------------------------------------- 시각
 
-const asDate = (ts) => new Date(`${String(ts || "").replace(" ", "T")}Z`);
-
-/** DB 시각(UTC) → 이 기기 시각. 오늘이면 'HH:MM', 아니면 'M.D HH:MM' (dateOnly면 'M.D') */
-export function stamp(ts, { dateOnly = false } = {}) {
-  const d = asDate(ts);
-  if (Number.isNaN(d.getTime())) return "";
-  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  const md = `${d.getMonth() + 1}.${d.getDate()}`;
-  if (dateOnly) return md;
-  const today = new Date();
-  const same = d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate();
-  return same ? hm : `${md} ${hm}`;
-}
+// DB 시각(UTC) → 이 기기 시각 (now.js의 stamp를 같이 쓴다)
+export { stamp } from "../now.js";
 
 /** 지금 기기 시각 'HH:MM' (노트 자동 저장 표시) */
 export function nowHM() {

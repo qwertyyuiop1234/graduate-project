@@ -6,13 +6,14 @@
 //   #/c/<slug>/timetable?day=&filter=mine|rec&room=&past=open&view=list|grid
 //   #/c/<slug>/mine                      내 일정 (#/c/<slug>/schedule 도 같은 화면)
 //   #/c/<slug>/research                  내 연구
+//   #/c/<slug>/profile-setup             연구 프로필 입력 (처음 1회, 프로필이 없으면 홈 전에 App이 보냄)
 //   #/c/<slug>/talk/<id>[/link|slides|summary|saved][?ev=…&ref=…]
 //   #/c/<slug>/admin/<members|schedule|info>
 //   예전 주소 #/mine, #/talk/<id> → 기본 학회(VITE_CONF_SLUG)로 옮김
 // 쿼리는 해시 안 '?' 뒤에 둔다. ?now= 는 시연 시계용 (now.js).
 import { useEffect, useState } from "react";
 
-export const PAGES = ["list", "home", "timetable", "mine", "research", "talk", "admin", "notfound"];
+export const PAGES = ["list", "home", "timetable", "mine", "research", "profile-setup", "talk", "admin", "notfound"];
 export const TALK_TABS = ["link", "slides", "summary", "saved"];
 
 /** 해시 → {parts, query}. query는 평범한 객체 ({day: "2026-10-15", filter: "rec"}) */
@@ -50,6 +51,8 @@ export function routeOf(hash, defaultSlug) {
       return { ...out, page: "mine" };
     case "research":
       return { ...out, page: "research" };
+    case "profile-setup":
+      return { ...out, page: "profile-setup" };
     case "talk": {
       const id = Number(arg);
       if (!arg || !Number.isFinite(id)) return { ...out, page: "notfound" };

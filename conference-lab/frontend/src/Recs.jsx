@@ -5,81 +5,16 @@
 // - 버튼 바로 아래 SendLine(kind="rec")이 Google Gemini API로 가는 내용을 그대로 적는다
 //   (prototype/conflab/live.py do_recommend: 연구 프로필 + 상위 5개 중 AI 처리 허용 발표의 제목·초록·관련 슬라이드 최대 3쪽).
 // - 작업자가 꺼져 있으면(mine.live_ai=false) 저장된 추천만 보여 주고 버튼과 SendLine은 숨긴다.
-// - '관심 없음'(D9): 바로 숨기고 토스트 [되돌리기]를 준다. 서버에는 되돌리기 API가 없으므로
-//   되돌리기 시간이 지난 뒤(또는 화면을 닫을 때) 기록한다 (POST /api/recommendations/<id>/dismiss, 평가 데이터로 남음).
+// - '관심 없음'(D9): ctx.dismissRec (ui/recs.js) — 바로 숨기고 토스트 [되돌리기], 되돌리기 시간이 지난 뒤 서버에 기록한다.
+//   숨긴 추천은 App의 ctx.recOf에서도 빠지므로 시간표 거르기·표시 줄도 같이 바뀐다.
+// 시간표의 추천 거르기도 useRecommendations · RecTools를 같이 쓴다 (같은 작업 따라가기 · 같은 문구).
 // 스타일은 home.css의 home-rec* 클래스 (이 컴포넌트를 쓰는 화면 어디서나 같은 모양).
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { api, waitJob } from "./api.js";
-import { hhmm, isEnded } from "./now.js";
-import { Ico, Mark, RealBadge, SendLine, StarButton, availability, isReal, roomLabel, talkAria } from "./ui/index.js";
+import { hhmm, isEnded, stamp } from "./now.js";
+import { Ico, Mark, RealBadge, SendLine, StarButton, availability, isReal, roomLabel, talkAria, useHiddenRecs } from "./ui/index.js";
 import "./home.css";
-
-// ---------------------------------------------------------------- '관심 없음' 되돌리기 대기 (모든 추천 목록이 같이 본다)
-
-const UNDO_MS = 9000; // 되돌리기 버튼이 있는 토스트(8초)보다 조금 길게
-const pending = new Map(); // talk_id → {timer, send}
-let hiddenSnap = new Set();
-const listeners = new Set();
-
-function changed() {
-  hiddenSnap = new Set(pending.keys());
-  listeners.forEach((l) => l());
-}
-function subscribe(l) {
-  listeners.add(l);
-  return () => listeners.delete(l);
-}
-/** 되돌리기를 기다리는 동안 숨긴 추천 발표 id 집합 */
-export function useHiddenRecs() {
-  return useSyncExternalStore(subscribe, () => hiddenSnap, () => hiddenSnap);
-}
-
-// 탭을 닫거나 다른 사이트로 가면 기다리던 기록을 바로 보낸다 (keepalive: 페이지가 닫혀도 요청은 끝까지 감)
-if (typeof window !== "undefined") {
-  window.addEventListener("pagehide", () => {
-    for (const [id, p] of pending) {
-      window.clearTimeout(p.timer);
-      try {
-        fetch(`/api/recommendations/${id}/dismiss`, { method: "POST", credentials: "same-origin", keepalive: true });
-      } catch { /* 보내지 못하면 기록하지 않는다 */ }
-    }
-    pending.clear();
-  });
-}
-
-/**
- * '관심 없음': 목록에서 바로 빼고 [되돌리기] 토스트. 되돌리지 않으면 UNDO_MS 뒤 서버에 기록하고 /mine을 다시 읽는다.
- * @param {object} ctx 화면 ctx (notify, refreshMine)
- * @param {object} talk ctx.talks의 발표
- */
-export function dismissRecommendation(ctx, talk) {
-  const id = talk.id;
-  if (pending.has(id)) return;
-  const send = async () => {
-    try {
-      await api("POST", `/api/recommendations/${id}/dismiss`);
-      await ctx.refreshMine();
-    } catch (e) {
-      ctx.notify(`기록하지 못함 · ${e.message}`, "error");
-    }
-    pending.delete(id); // /mine을 다시 읽은 뒤에 풀어야 깜빡이지 않는다
-    changed();
-  };
-  const timer = window.setTimeout(send, UNDO_MS);
-  pending.set(id, { timer, send });
-  changed();
-  ctx.notify("추천에서 뺌 · 관심 없음으로 기록함", undefined, {
-    id: `rec-dismiss-${id}`,
-    undo: () => {
-      const p = pending.get(id);
-      if (!p) return;
-      window.clearTimeout(p.timer);
-      pending.delete(id);
-      changed();
-    },
-  });
-}
 
 // ---------------------------------------------------------------- 추천 상태와 요청
 
@@ -152,21 +87,6 @@ export function useRecommendations(ctx) {
 }
 
 // ---------------------------------------------------------------- 조각
-
-/** 줄 표시 '◆ 추천 n'(AI 이유, 보라) / '추천 n · 초록 기준'(ink-2) (D34) */
-export function RecMark({ r }) {
-  if (!r) return null;
-  return r.ai ? <Mark icon="ai" tone="ai">추천 {r.rank}</Mark> : <Mark tone="muted">추천 {r.rank} · 초록 기준</Mark>;
-}
-
-/** 'HH:MM 프로필 기준' (오늘이 아니면 'M.D HH:MM'). DB 시각은 UTC */
-function madeAt(ts) {
-  const d = new Date(`${String(ts || "").replace(" ", "T")}Z`);
-  if (Number.isNaN(d.getTime())) return "";
-  const p2 = (x) => String(x).padStart(2, "0");
-  const t = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
-  return d.toDateString() === new Date().toDateString() ? t : `${d.getMonth() + 1}.${d.getDate()} ${t}`;
-}
 
 /**
  * 요청 버튼 · SendLine · 상태 줄 (프로필 없음 / 작업자 꺼짐 / 아직 없음 / 프로필이 바뀜 / 만드는 중).
@@ -252,7 +172,7 @@ export function RecRow({ it, ctx, ranked = false }) {
           {it.reason}
         </p>
         <Button variant="ghost" size="sm" label="관심 없음" aria-label={`관심 없음: ${t.title}`} className="home-rec-no"
-          onClick={() => dismissRecommendation(ctx, t)} />
+          onClick={() => ctx.dismissRec(t.id)} />
       </div>
     </li>
   );
@@ -283,7 +203,7 @@ export default function Recs({ ctx, variant = "phone", idp = "rec", limit = 3, c
       <div className="home-recs-head">
         <h2 id={hid} className="v4-t-section">내 연구와 가까운 발표{desk && r.hasProfile && r.rec ? ` ${r.items.length}` : ""}</h2>
         {countText && <span className="v4-t-meta v4-ink2">{countText}</span>}
-        {desk && r.hasProfile && r.rec?.created_at && <span className="v4-t-meta v4-ink2">{madeAt(r.rec.created_at)} 프로필 기준</span>}
+        {desk && r.hasProfile && r.rec?.created_at && <span className="v4-t-meta v4-ink2">{stamp(r.rec.created_at)} 프로필 기준</span>}
       </div>
       <RecTools r={r} ctx={ctx} idp={idp} row={desk} />
       {r.hasProfile && r.rec && (

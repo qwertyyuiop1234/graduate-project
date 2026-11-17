@@ -2,6 +2,7 @@
 // - 저장한 항목은 사용자가 고른 것만 (AI 결과는 자동 저장하지 않음, AGENTS.md §4.7). 사실과 AI 제안은 모양을 나눠 보여 준다 (D18·D19).
 // - AI는 연구의 타당성·독창성을 판정하지 않음을 이 화면에서 한 번 알린다.
 // - 데이터: GET /api/conferences/<slug>/research (이 사용자 것만: 저장 항목 · 노트 개수 · 발표별 최근 분석 개수 · 진행 중 분석).
+//   근거 칩·참고 슬라이드는 발표 상세의 그 쪽으로 간다 (…/talk/<id>/slides?slide=n).
 // - 휴대폰은 머리줄에 계정 메뉴가 없으므로 계정(학회 바꾸기 · 참가 코드로 입장 · 관리 · 로그아웃)을 이 화면에 둔다.
 import "./research.css";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,27 +12,9 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { api } from "./api.js";
 import { Ico, Mark, RealBadge, isReal } from "./ui/index.js";
-
-/** AI 제안 종류 (D19 소제목과 같은 말) */
-export const KIND_LABEL = { idea: "적용 아이디어", condition: "적용 전 확인할 조건", follow_up: "작은 후속 실험" };
-
-// 근거 부족 이유 줄 (D40 고정 문구). 서버의 check_note(live.py check_note)를 고정 문구로 바꾼다. 모르는 문구는 그대로 보여 준다
-const WEAK_REASON = [
-  [/^쓸 수 없는 슬라이드/, "쓸 수 없는 슬라이드를 인용함"],
-  [/구절을 슬라이드에서 찾지 못함/, "인용 구절을 슬라이드에서 찾지 못함"],
-  [/수치가 인용/, "문장의 수치가 인용 슬라이드에 없음"],
-  [/한국어 자료/, "인용은 슬라이드에 있음 · 한국어 자료라 의미 검사 못 함"],
-  [/자동 검사/, "인용은 슬라이드에 있음 · 문장을 뒷받침하는지 자동 검사 통과 못 함"],
-  [/일부가 슬라이드에 없음|partial/, "인용은 슬라이드에 있음 · 문장 일부가 슬라이드에 없음 (다른 계열 AI 판정)"],
-  [/슬라이드에 없는 내용|not_supported/, "인용은 슬라이드에 있음 · 슬라이드에 없는 내용으로 판정됨 (다른 계열 AI 판정)"],
-  [/^의미 검사/, "의미 검사 못 함"],
-];
-export function weakReason(note) {
-  const s = String(note || "").trim();
-  if (!s) return "의미 검사 못 함";
-  const hit = WEAK_REASON.find(([re]) => re.test(s));
-  return hit ? hit[1] : s;
-}
+// 사실·AI 제안 표시 말은 발표 상세와 같은 것을 쓴다 (D19 소제목 · D40 근거 부족 이유)
+import { KIND_NAME, weakReason } from "./talk/format.js";
+import { PRIVACY_LINE } from "./ProfileDialog.jsx";
 
 /**
  * 내 연구 데이터 (내 일정도 같이 씀). 화면을 열 때마다 새로 읽는다.
@@ -119,7 +102,7 @@ export default function Research(ctx) {
             : <span className="v4-ink2">입력 안 함</span>}
         </dd>
       </dl>
-      <p className="v4-t-meta v4-ink2 res-privacy">나만 보기 · 추천·연결을 누를 때 그 요청에만 Google Gemini API로 보냄</p>
+      <p className="v4-t-meta v4-ink2 res-privacy">{PRIVACY_LINE}</p>
     </section>
   ) : (
     <section className="res-card res-noprof" aria-labelledby="res-prof-h">
@@ -237,7 +220,7 @@ function SavedItem({ it, talkId, title, base, onUnsave }) {
       <div className="res-ai">
         <p className="res-ai-badge"><Ico name="ai" /><span>AI 제안 · 연구자 검토 필요</span></p>
         <p className="v4-t-meta v4-ink2">
-          {KIND_LABEL[it.kind] || "AI 제안"}
+          {KIND_NAME[it.kind] || "AI 제안"}
           {it.evidence_status === "insufficient" && <> · <Mark icon="weak" tone="weak">근거 부족</Mark></>}
         </p>
         <p className="res-ai-t">{it.text}</p>
@@ -257,7 +240,7 @@ function SavedItem({ it, talkId, title, base, onUnsave }) {
   return (
     <div className={`res-fact ${ok ? "" : "is-weak"}`}>
       {ok ? <Mark icon="check" tone="ok">인용 확인됨</Mark> : <Mark icon="weak" tone="weak">근거 부족</Mark>}
-      {!ok && <p className="res-reason">{weakReason(it.check_note)}</p>}
+      {!ok && <p className="res-reason">{weakReason(it)}</p>}
       <p className="res-claim">{it.text}</p>
       <div className="res-ffoot">
         {(it.pages || []).map((p) => (

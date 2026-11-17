@@ -1,9 +1,12 @@
 /* 발표 상세 (talk-): 휴대폰 앱바·고정 탭·트레이 / 데스크톱 7:5. 색·크기는 --v4-* 토큰과 Astryx 토큰만 쓴다.
    사실 = 실선 왼쪽 막대(초록·앰버), AI 제안 = 보라 점선 구역, 인용 강조 = 노랑 + 2px 밑줄 (흑백에서도 모양으로 구분, §8) */
 
-/* 고정 머리 높이만큼 띄워 포커스·점프가 가려지지 않게 (휴대폰 앱바 48 + 탭 44, 데스크톱 머리줄 56 + 오른쪽 탭 44) */
-html:has(.talk-page) { scroll-padding-top: 112px; scroll-padding-bottom: 24px; }
-@media (max-width: 899px) { html:has(.talk-page) { scroll-padding-top: 100px; scroll-padding-bottom: 88px; } }
+/* 고정 머리 높이만큼 띄워 포커스·점프가 가려지지 않게 (휴대폰 앱바 48 + 탭 44, 데스크톱 머리줄 56 + 오른쪽 탭 44).
+   html scroll-padding이 아니라 본문 컨트롤의 scroll-margin으로 준다 (고정 탭·앱바 안 컨트롤은 .v4-sticky로 0, index.css) */
+.talk-page :is(a, button, input, textarea, select, summary, [tabindex]) { scroll-margin-top: 112px; scroll-margin-bottom: 24px; }
+@media (max-width: 899px) {
+  .talk-page :is(a, button, input, textarea, select, summary, [tabindex]) { scroll-margin-top: 100px; scroll-margin-bottom: 88px; }
+}
 
 /* ---------------------------------------------------------------- 글자 */
 .talk-meta { margin: 0; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--v4-ink-2); }
@@ -118,7 +121,7 @@ html:has(.talk-page) { scroll-padding-top: 112px; scroll-padding-bottom: 24px; }
 /* ---------------------------------------------------------------- 결과 머리 (출처 줄 · 개수 줄) */
 .talk-result { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .talk-prov { margin: 0; font-size: 13px; line-height: 24px; color: var(--v4-ink-2); font-weight: 500; }
-.talk-prov .v4-chip { vertical-align: 0; background: var(--v4-surface); box-shadow: inset 0 0 0 1px var(--v4-line); color: var(--v4-ink); }
+.talk-prov .v4-chip { vertical-align: 0; color: var(--v4-ink); }
 .talk-noshrink { flex: none; }
 .talk-glance { margin: 0; font-size: 15px; line-height: 24px; font-weight: 600; color: var(--v4-ink); }
 .talk-glance-sub { font-size: 13px; }

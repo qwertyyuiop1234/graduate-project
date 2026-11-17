@@ -121,15 +121,5 @@ export async function waitJob(jobId, { onStep, cancelled, every = 1500, limit = 
   }
 }
 
-// DB 시각(UTC, "YYYY-MM-DD HH:MM:SS" 또는 "…T…")을 이 기기 시간으로
-export const localTime = (ts) => {
-  const d = new Date(`${String(ts).replace(" ", "T")}Z`);
-  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
-};
-
+// 관리 화면(admin/)이 쓰는 'HH:MM' (DB 시각 문자열에서 그대로 자름). 참가자 화면은 now.js의 시각 도우미를 쓴다
 export const hhmm = (ts) => (ts || "").slice(11, 16);
-export const day = (ts) => (ts || "").slice(0, 10);
-export const minutes = (ts) => {
-  const [h, m] = hhmm(ts).split(":").map(Number);
-  return h * 60 + m;
-};

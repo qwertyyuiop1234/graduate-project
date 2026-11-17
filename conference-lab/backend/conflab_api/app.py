@@ -9,6 +9,7 @@ Every permission check happens here or in conflab_db, never only in the screen (
 import os
 import secrets
 import sqlite3
+import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -251,12 +252,17 @@ def dismiss(talk_id: int, user_id: int = Depends(current_user), conn: sqlite3.Co
 
 # ---------------------------------------------------------------- talk detail
 
+def _nfc(p: Path) -> Path:
+    return Path(unicodedata.normalize("NFC", str(p)))
+
+
 def _image_file(image_path: str | None) -> Path | None:
-    """IMAGE_ROOT 아래에 실제로 있는 이미지 파일만 (다른 컴퓨터에서 만든 경로·밖의 경로는 None)."""
+    """IMAGE_ROOT 아래에 실제로 있는 이미지 파일만 (다른 컴퓨터에서 만든 경로·밖의 경로는 None).
+    macOS는 한글 경로를 NFD로 돌려주기도 하므로(묶음의 image_path) 손으로 적은 CONFLAB_IMAGE_ROOT(NFC)와 정규화해 비교한다."""
     if not image_path:
         return None
     path = Path(image_path).resolve()
-    return path if IMAGE_ROOT in path.parents and path.is_file() else None
+    return path if _nfc(IMAGE_ROOT) in _nfc(path).parents and path.is_file() else None
 
 
 def _analysis_view(conn: sqlite3.Connection, user_id: int, a: dict | None) -> dict | None:
