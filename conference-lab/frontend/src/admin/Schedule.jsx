@@ -118,7 +118,7 @@ function Editor({ slug, edit, days, speakers, onClose, onSaved }) {
                 </select>
               </label>
             </div>
-            {speakers.length === 0 && <p className="muted small">발표자 계정을 연결하려면 멤버 탭에서 발표자 역할을 먼저 주세요.</p>}
+            {speakers.length === 0 && <p className="muted small">발표자 계정을 연결하려면 멤버 탭에서 발표자 역할을 먼저 줘야 함</p>}
             <label>초록<textarea rows={3} value={f.abstract} onChange={set("abstract")} /></label>
           </>
         )}
@@ -214,7 +214,7 @@ export default function Schedule({ slug, notify, onChanged }) {
   return (
     <section>
       <div className="pagehead">
-        <p className="muted small">{data.conference.start_date} – {data.conference.end_date} · 참가자 시간표는 첫날만 보여 준다</p>
+        <p className="muted small">{data.conference.start_date} – {data.conference.end_date} · 참가자 시간표는 첫날만 보여 줌</p>
         <span className="rowact">
           <button className="btn" onClick={() => setEdit({ kind: "event" })}>+ 공통 일정</button>
           <button className="btn primary" onClick={() => setEdit({ kind: "room" })}>+ 호실</button>
@@ -236,7 +236,7 @@ export default function Schedule({ slug, notify, onChanged }) {
         </ul>
       </div>
 
-      {data.rooms.length === 0 && <div className="info">호실이 없음. "+ 호실"로 발표장을 먼저 만들어 주세요.</div>}
+      {data.rooms.length === 0 && <div className="info">호실 없음 · "+ 호실"로 발표장을 먼저 만듦</div>}
       {data.rooms.map((r) => (
         <div key={r.id} className="card">
           <div className="srow head">
@@ -254,10 +254,12 @@ export default function Schedule({ slug, notify, onChanged }) {
                 {s.talks.map((t) => (
                   <li key={t.id} className="srow talkrow">
                     <span className="time">{hhmm(t.starts_at)}</span>
-                    <span className="title">{t.title}
+                    {/* 제목을 누르면 수정 창이 열린다 (따로 "수정" 버튼을 두지 않는다) */}
+                    <button className="title edit" onClick={() => setEdit({ kind: "talk", row: t, parent: s })}>
+                      {t.title}
                       <span className="muted small"> · {t.speaker_user_name ? `발표자 ${t.speaker_user_name}` : t.speaker_name || "발표자 미정"}</span>
-                    </span>
-                    <RowActions label={t.title} onEdit={() => setEdit({ kind: "talk", row: t, parent: s })} onDelete={() => setDel({ kind: "talk", row: t })} />
+                    </button>
+                    <button className="btn ghost small danger" onClick={() => setDel({ kind: "talk", row: t })} aria-label={`${t.title} 삭제`}>삭제</button>
                   </li>
                 ))}
               </ul>

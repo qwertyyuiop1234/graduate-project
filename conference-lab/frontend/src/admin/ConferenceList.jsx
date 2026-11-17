@@ -52,6 +52,7 @@ export default function ConferenceList({ notify }) {
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [code, setCode] = useState("");
+  const [joinError, setJoinError] = useState("");
 
   const load = async () => {
     try {
@@ -68,10 +69,11 @@ export default function ConferenceList({ notify }) {
     e.preventDefault();
     try {
       const conf = await api("POST", "/api/conferences/join", { code });
+      setJoinError("");
       notify(`${conf.name}에 참가했어요`);
       window.location.hash = `#/c/${conf.slug}/`;
     } catch (err) {
-      notify(err.status === 404 ? "참가 코드를 찾을 수 없어요" : errorText(err));
+      setJoinError(err.status === 404 ? "참가 코드를 찾을 수 없음 · 받은 코드를 다시 확인" : errorText(err));
     }
   };
 
@@ -80,12 +82,12 @@ export default function ConferenceList({ notify }) {
       <div className="pagehead landing-h">
         <div>
           <h1>내 학회</h1>
-          <p>학회 링크·참가 코드로 들어오거나, 직접 학회를 열 수 있다.</p>
+          <p>학회 링크·참가 코드로 들어오거나 직접 학회를 열 수 있음</p>
         </div>
         <button className="btn primary" onClick={() => setCreating(true)}>+ 새 학회 만들기</button>
       </div>
       <ErrorBox error={error} />
-      {list && list.length === 0 && <div className="info">아직 속한 학회가 없음. 새 학회를 만들거나 참가 코드로 입장.</div>}
+      {list && list.length === 0 && <div className="info">아직 속한 학회 없음 · 새 학회를 만들거나 참가 코드로 입장</div>}
       <div className="conf-grid">
         {(list || []).map((c) => (
           <a key={c.id} className="card conf conf-card" href={`#/c/${c.slug}/`}>
@@ -98,9 +100,11 @@ export default function ConferenceList({ notify }) {
       </div>
       <form className="card joinform" onSubmit={join}>
         <label>참가 코드로 입장
-          <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="예: K7M2Q9XR" maxLength={8} required />
+          <input value={code} onChange={(e) => { setCode(e.target.value.toUpperCase()); setJoinError(""); }} placeholder="예: K7M2Q9XR" maxLength={8} required
+            aria-invalid={joinError ? "true" : undefined} aria-describedby={joinError ? "join-error" : undefined} />
         </label>
         <button type="submit" className="btn">입장</button>
+        {joinError && <p id="join-error" className="field-error" role="alert">{joinError}</p>}
       </form>
       {creating && (
         <CreateDialog onClose={() => setCreating(false)} onCreated={(conf) => {

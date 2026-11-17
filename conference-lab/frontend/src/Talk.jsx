@@ -1,15 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, dropPending, GIVE_UP, hhmm, keepPending, readPending, waitJob } from "./api.js";
+import { api, dropPending, GIVE_UP, hhmm, keepPending, localTime, readPending, waitJob } from "./api.js";
 import { AI_REASON, AiMark, aiReason, Speaker, StarButton } from "./Timetable.jsx";
 
-// DB 시각(UTC, "YYYY-MM-DD HH:MM:SS" 또는 "…T…")을 이 기기 시간으로
-const localTime = (ts) => {
-  const d = new Date(`${String(ts).replace(" ", "T")}Z`);
-  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
-};
-
 const KIND = { idea: "적용 아이디어", condition: "적용 전 확인할 조건·한계", follow_up: "작은 후속 실험" };
-const FEEDBACK = [["useful", "유용함"], ["wrong_evidence", "근거 틀림"], ["irrelevant", "관련 없음"]];
+// 피드백: "유용함"만 늘 보이고, 문제 종류는 "문제 있음 ▾"을 눌러야 보인다 (목업 index-v3)
+const PROBLEMS = [["wrong_evidence", "근거 틀림"], ["irrelevant", "관련 없음"]];
+const TABS = [["link", "내 연구 연결"], ["note", "노트"], ["sum", "요약"]];
 const STEPS = ["① 근거 조회", "② 근거 기반 생성", "③ 인용 검증"];
 // 결과가 어디서 왔는지 (backend real_analysis.source_of)
 const SOURCE = { live: "실시간 생성", prepared: "미리 만든 결과", example: "예시 결과 (가상)" };
@@ -57,8 +53,9 @@ function Slide({ s, n }) {
   return (
     <div className={`slide ${broken ? "" : "img-slide"}`}>
       {s.failed && <div className="fail">텍스트 추출 실패 · 요약·분석 근거로 쓰지 않음</div>}
-      {!broken ? <img src={s.image_url} alt={`슬라이드 ${n}`} onError={() => setBroken(true)} />
+      {!broken ? <img src={s.image_url} alt={`슬라이드 ${n}`} aria-describedby={s.text ? "slide-text" : undefined} onError={() => setBroken(true)} />
         : <pre className="slidetext">{s.text || "(텍스트 없음)"}</pre>}
+      {!broken && s.text && <p id="slide-text" className="sr">{s.text}</p>}
       <span className="no">{n}</span>
     </div>
   );
@@ -83,6 +80,9 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
   const [drafts, setDrafts] = useState({}); // 쪽 번호 → 입력 중인 노트. 서버 응답으로 덮어쓰지 않는다
   const [memoDraft, setMemoDraft] = useState("");
   const [showAbs, setShowAbs] = useState(false);
+  const [runError, setRunError] = useState(""); // 분석 실패 이유 (패널 안에 남긴다)
+  const [sumError, setSumError] = useState("");
+  const [fbOpen, setFbOpen] = useState({}); // 항목 id → "문제 있음"을 펼쳤는지
   const noteTimers = useRef({}); // 저장 대상(슬라이드 id 또는 memo)마다 따로 기다린다
   const gone = useRef(false); // 화면을 떠나면 작업 상태 확인을 멈춘다
   const following = useRef(new Set()); // 이미 상태를 확인 중인 작업 (같은 작업을 두 번 따라가지 않게)
@@ -107,7 +107,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
       // 새로고침 전에 요청한 작업이 아직 끝나지 않았으면 계속 진행 상황을 보여 준다
       if (data.jobs?.analysis) follow(data.jobs.analysis.id);
       if (data.jobs?.summary) followSummary(data.jobs.summary.id);
-    }).catch((e) => notify(`불러오지 못함 · ${e.message}`));
+    }).catch((e) => notify(`불러오지 못함 · ${e.message}`, "error"));
   }, [talkId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const slides = d?.slides || [];
@@ -120,7 +120,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
 
   const reason = aiReason(t);
   const canAI = d.access === "ok" && !reason;
-  const blocked = d.access === "denied" ? "자료 열람 권한이 없어 분석할 수 없음." : AI_REASON[reason]?.[1] || "이 발표 자료는 분석에 쓸 수 없음.";
+  const blocked = d.access === "denied" ? "자료 열람 권한 없음 · 분석할 수 없음" : AI_REASON[reason]?.[1] || "이 발표 자료는 분석에 쓸 수 없음";
   const noteDraft = drafts[cur] ?? d.notes?.[String(cur)] ?? "";
 
   // 저장 대상마다 0.5초 기다렸다 보낸다. 보내기 전에 브라우저에 보관해 두고, 저장되면 지운다 (로그인이 끊겨도 남는다)
@@ -137,15 +137,15 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
       } catch (e) {
         if (e.status === 401) return; // 로그인 화면으로 간다. 보관한 노트는 다시 로그인하면 저장한다
         if (e.status === 409) { // 다른 탭에서 계정이 바뀌었다. 보관본은 원래 사용자가 다시 로그인하면 저장한다
-          notify(e.message);
+          notify(e.message, "error");
           window.dispatchEvent(new Event("conflab:session"));
           return;
         }
         if (GIVE_UP.includes(e.status)) {
           dropPending(me?.id, talkId, slideId, body);
-          notify(`노트 저장 실패 · ${e.message}`);
+          notify(`노트 저장 실패 · ${e.message}`, "error");
         } else { // 연결 끊김·서버 오류: 이 브라우저에 남겨 두고 새로고침하거나 다시 로그인하면 보낸다
-          notify(`노트를 아직 못 보냄 · 이 브라우저에 보관함 (새로고침하면 다시 보냄)`);
+          notify("노트를 아직 못 보냄 · 이 브라우저에 보관함 (새로고침하면 다시 보냄)", "error");
         }
       }
     }, 500);
@@ -156,6 +156,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
     if (following.current.has(jobId)) return;
     following.current.add(jobId);
     setRunning(true);
+    setRunError("");
     setStep("대기 중");
     try {
       const r = await waitJob(jobId, { onStep: setStep, cancelled: () => gone.current });
@@ -164,7 +165,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
         setPicked({});
       }
     } catch (e) {
-      if (!gone.current) notify(e.status === "job" ? `분석하지 못함 · ${e.message}` : `분석 실패 · ${e.message}`);
+      if (!gone.current) setRunError(e.message);
     }
     following.current.delete(jobId);
     setStep(null);
@@ -174,12 +175,13 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
   async function followSummary(jobId) {
     if (following.current.has(jobId)) return;
     following.current.add(jobId);
+    setSumError("");
     setSumStep("대기 중");
     try {
       const r = await waitJob(jobId, { onStep: setSumStep, cancelled: () => gone.current });
       if (r) await reload();
     } catch (e) {
-      if (!gone.current) notify(`요약하지 못함 · ${e.message}`);
+      if (!gone.current) setSumError(e.message);
     }
     following.current.delete(jobId);
     setSumStep(null);
@@ -187,6 +189,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
 
   const run = async () => {
     setRunning(true);
+    setRunError("");
     try {
       const r = await api("POST", `/api/talks/${talkId}/analysis`, { include_notes: withNotes });
       setWithNotes(false);
@@ -194,20 +197,21 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
       await reload(); // 작업자가 꺼져 있으면 미리 만든 결과·예시를 바로 받는다
       setPicked({});
     } catch (e) {
-      notify(e.status === 409 || e.status === 422 || e.status === 429 ? e.message : `분석 실패 · ${e.message}`);
+      setRunError(e.message);
     }
     setWithNotes(false);
     setRunning(false);
   };
 
   const makeSummary = async () => {
+    setSumError("");
     setSumStep("대기 중");
     try {
       const r = await api("POST", `/api/talks/${talkId}/summary`);
       if (r.job) return followSummary(r.job.id);
       await reload();
     } catch (e) {
-      notify(`요약하지 못함 · ${e.message}`);
+      setSumError(e.message);
     }
     setSumStep(null);
   };
@@ -218,7 +222,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
       await reload();
       notify(label === "useful" ? "유용함으로 기록" : "기록함 · 평가 데이터에 반영");
     } catch (e) {
-      notify(`기록 실패 · ${e.message}`);
+      notify(`기록 실패 · ${e.message}`, "error");
     }
   };
 
@@ -231,7 +235,7 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
       setPicked({});
       notify(`${ids.length}개 저장 · 노트 탭에서 유형·근거와 함께 볼 수 있어요`);
     } catch (e) {
-      notify(`저장 실패 · ${e.message}`);
+      notify(`저장 실패 · ${e.message}`, "error");
     }
   };
 
@@ -242,27 +246,58 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
   const pageChips = (pages, cls) => pages.map((p) => (
     <button key={p} className={`chip ${cls}`} onClick={() => go(p)}>슬라이드 {p}</button>
   ));
-  const fb = (it) => (
-    <div className="fb">
-      {FEEDBACK.map(([v, label]) => (
-        <button key={v} className={it.feedback === v ? "on" : ""} onClick={() => feedback(it.id, v)}>{label}</button>
-      ))}
-    </div>
+  const pick = (it) => (
+    <input type="checkbox" aria-label={`저장할 항목으로 선택: ${it.text.slice(0, 40)}`} checked={!!picked[it.id]}
+      onChange={(e) => setPicked({ ...picked, [it.id]: e.target.checked })} />
+  );
+  const fb = (it) => {
+    const open = fbOpen[it.id] || PROBLEMS.some(([v]) => v === it.feedback);
+    const btn = (v, label) => (
+      <button key={v} id={`fb-${it.id}-${v}`} className={it.feedback === v ? "on" : ""} aria-pressed={it.feedback === v}
+        onClick={() => feedback(it.id, v)}>{label}</button>
+    );
+    return (
+      <div className="fb">
+        {btn("useful", "유용함")}
+        {open ? PROBLEMS.map(([v, label]) => btn(v, label)) : (
+          <button aria-expanded="false" onClick={() => {
+            setFbOpen({ ...fbOpen, [it.id]: true });
+            window.setTimeout(() => document.getElementById(`fb-${it.id}-${PROBLEMS[0][0]}`)?.focus(), 0);
+          }}>문제 있음 ▾</button>
+        )}
+      </div>
+    );
+  };
+  // 탭: 좌우 화살표로 옮기고, 고른 탭만 Tab 순서에 둔다
+  const onTabKey = (e) => {
+    const i = TABS.findIndex(([k]) => k === tab);
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = TABS[(to + TABS.length) % TABS.length][0];
+    setTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
+  const nNotes = Object.keys(d.notes || {}).length;
+  const runErrorBox = runError && (
+    <div className="info warn" role="alert">분석하지 못함 · {runError} <button className="link" onClick={run}>다시 시도</button></div>
   );
 
   return (
     <main>
-      <div className="crumbs"><a href={`${base}/`}>시간표</a> › {t.roomName || `${t.room}호`} › {t.session}</div>
+      <div className="crumbs"><a href={`${base}/`}>‹ 시간표</a></div>
       <div className="talkhead">
         <div>
           <h1>{t.title}</h1>
           <div className="meta">
-            <Speaker t={t} /> · {hhmm(t.starts_at)}–{hhmm(t.ends_at)} · {t.roomName || `${t.room}호`} <AiMark t={t} />
-            <button className="btn ghost small" onClick={() => setShowAbs(!showAbs)}>초록 {showAbs ? "닫기" : "보기"}</button>
+            <span><Speaker t={t} /> · {hhmm(t.starts_at)}–{hhmm(t.ends_at)} · {t.roomName || `${t.room}호`}</span> <AiMark t={t} />
+            <button className="btn ghost small" onClick={() => setShowAbs(!showAbs)} aria-expanded={showAbs} aria-controls="abstract">
+              초록 {showAbs ? "닫기" : "보기"}
+            </button>
           </div>
-          {showAbs && <p className="abstract">{t.abstract}</p>}
+          <p id="abstract" className="abstract" hidden={!showAbs}>{t.abstract}</p>
         </div>
-        <StarButton id={t.id} saved={saved} setSchedule={setSchedule} />
+        <StarButton id={t.id} title={t.title} saved={saved} setSchedule={setSchedule} />
       </div>
 
       <div className="talkgrid">
@@ -276,14 +311,20 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
                 <button className="btn ghost" onClick={() => go(cur + 1)} disabled={cur === total}>다음 ›</button>
               </div>
               <div className="thumbs">
-                {slides.map((s, i) => (
-                  <button key={s.id} className={`thumb ${i + 1 === cur ? "on" : ""} ${d.notes?.[String(i + 1)] ? "note" : ""} ${evidencePages.has(i + 1) ? "evid" : ""} ${s.failed ? "failed" : ""}`}
-                    onClick={() => go(i + 1)} aria-label={`슬라이드 ${i + 1}`}>{s.failed ? "!" : i + 1}</button>
-                ))}
+                {slides.map((s, i) => {
+                  const note = !!d.notes?.[String(i + 1)];
+                  const evid = evidencePages.has(i + 1);
+                  const states = [note && "내 노트", evid && "사실의 근거", s.failed && "텍스트 추출 실패"].filter(Boolean);
+                  return (
+                    <button key={s.id} className={`thumb ${i + 1 === cur ? "on" : ""} ${note ? "note" : ""} ${evid ? "evid" : ""} ${s.failed ? "failed" : ""}`}
+                      onClick={() => go(i + 1)} aria-label={`슬라이드 ${i + 1}`} aria-current={i + 1 === cur ? "true" : undefined}
+                      title={states.length ? states.join(" · ") : undefined}>{s.failed ? "!" : i + 1}</button>
+                  );
+                })}
               </div>
-              {(evidencePages.size > 0 || Object.keys(d.notes || {}).length > 0) && (
+              {(evidencePages.size > 0 || nNotes > 0) && (
                 <div className="thumb-key">
-                  {Object.keys(d.notes || {}).length > 0 && <span><i style={{ background: "var(--muted)" }} />내 노트</span>}
+                  {nNotes > 0 && <span><i style={{ background: "var(--muted)" }} />내 노트</span>}
                   {evidencePages.size > 0 && <span><i style={{ background: "var(--fact)" }} />사실의 근거 슬라이드</span>}
                 </div>
               )}
@@ -292,12 +333,13 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
         </section>
 
         <section className="panel">
-          <div className="tabs" role="tablist">
-            {[["link", "내 연구 연결"], ["note", "노트"], ["sum", "요약"]].map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={tab === k} className={`${tab === k ? "on" : ""} ${k === "link" ? "core" : ""}`} onClick={() => setTab(k)}>{label}</button>
+          <div className="tabs" role="tablist" aria-label="발표 도구">
+            {TABS.map(([k, label]) => (
+              <button key={k} id={`tab-${k}`} role="tab" aria-selected={tab === k} aria-controls="talk-panel" tabIndex={tab === k ? 0 : -1}
+                className={`${tab === k ? "on" : ""} ${k === "link" ? "core" : ""}`} onClick={() => setTab(k)} onKeyDown={onTabKey}>{label}</button>
             ))}
           </div>
-          <div className="pbody">
+          <div className="pbody" role="tabpanel" id="talk-panel" aria-labelledby={`tab-${tab}`}>
 
           {tab === "link" && (
             !canAI ? (
@@ -305,45 +347,49 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
             ) : running ? (
               <Progress step={step || STEPS.join(" → ")} steps={step ? STEPS : null} />
             ) : !result ? (
-              <div>
+              <>
+                {runErrorBox}
                 <div className="ctx">
                   <div><b>연구 프로필</b> {profile ? `${profile.topic} · ${profile.problem}` : "(없음 — 상단 ‘연구 프로필’에서 입력)"}</div>
-                  <label><input type="checkbox" checked={withNotes} onChange={(e) => setWithNotes(e.target.checked)} /> 내 슬라이드 노트도 포함 ({Object.keys(d.notes || {}).length}개) · 분석할 때마다 선택</label>
+                  <label><input type="checkbox" checked={withNotes} onChange={(e) => setWithNotes(e.target.checked)} /> 내 노트도 함께 보냄 ({nNotes}개)</label>
                 </div>
                 <button className="btn primary block" id="runA" onClick={run}>내 연구와 연결해 보기</button>
                 {d.live_ai ? (
-                  <div className="info small send">누르면 내 연구 프로필(주제·문제·키워드)과 이 발표의 슬라이드 텍스트{withNotes ? ", 내 노트" : ""}를 Google Gemini API로 보내 실시간으로 분석함. AI 처리를 허용한 자료만 보냄.</div>
+                  <div className="info small send">Google Gemini API로 보내는 것: 연구 프로필 · 슬라이드 텍스트{withNotes ? " · 내 노트" : ""}</div>
                 ) : (
-                  <div className="info small">실시간 AI 작업자가 꺼져 있음 · 미리 만든 결과(실제 공개 발표)나 예시(가상 발표)를 보여 줌.</div>
+                  <div className="info small">지금은 실시간 분석을 쓸 수 없음 · 미리 만든 결과를 보여 줌</div>
                 )}
-                <div className="info small">사실은 근거 슬라이드와 함께, AI 제안은 따로 표시. AI는 연구의 타당성·독창성을 판정하지 않음.</div>
-              </div>
+              </>
             ) : (
-              <div>
+              <>
+                {runErrorBox}
                 {result.notice && <div className="info warn" role="note"><b>안내</b> · {result.notice}</div>}
                 <div className="ctx done">
-                  <span className={`tag ${result.source === "live" ? "ok" : ""}`}>{SOURCE[result.source] || result.source}</span>{" "}
-                  분석 맥락 · 연구 프로필 + 슬라이드 노트 {result.included_notes ? "포함" : "제외"} · {localTime(result.created_at)} 생성 · {result.model_id}
+                  <span className="tag" title={result.model_id ? `모델: ${result.model_id}` : undefined}>{SOURCE[result.source] || result.source}</span>
+                  <span className="grow">프로필{result.included_notes ? " + 내 노트" : ""} · {localTime(result.created_at)}</span>
                   <button className="link" onClick={() => setD({ ...d, analysis: null })}>다시 설정</button>
                 </div>
-                <h3 className="sec fact">● 발표자료에서 확인한 사실 <span className="muted small">문장마다 출처 슬라이드 · 인용 검증</span></h3>
-                {facts.length === 0 && <div className="item gap">근거 부족 · 연구 프로필과 관련된 슬라이드를 찾지 못함.</div>}
-                {facts.map((it) => (
-                  <div key={it.id} className="item fact">
-                    <input type="checkbox" aria-label="저장할 항목으로 선택" checked={!!picked[it.id]} onChange={(e) => setPicked({ ...picked, [it.id]: e.target.checked })} />
-                    <div>
-                      <span className={`k ${it.evidence_status === "verified" ? "ok" : "warn"}`}>사실 · {it.evidence_status === "verified" ? "인용 확인됨" : "근거 부족"}{it.saved ? " · 노트에 저장됨" : ""}</span>
-                      {it.check_note && <div className="muted small">{it.check_note}</div>}
-                      <p>{it.text}</p>
-                      {pageChips(it.pages, "cite")}
-                      {fb(it)}
+                <h3 className="sec fact">● 발표자료에서 확인한 사실</h3>
+                {facts.length === 0 && <div className="item gap">근거 부족 · 연구 프로필과 관련된 슬라이드를 찾지 못함</div>}
+                {facts.map((it) => {
+                  const ok = it.evidence_status === "verified";
+                  return (
+                    <div key={it.id} className={`item fact ${ok ? "" : "weak"}`}>
+                      {pick(it)}
+                      <div>
+                        <span className={`k ${ok ? "ok" : ""}`}>사실 · {ok ? "인용 확인됨" : "근거 부족"}{it.saved ? " · 노트에 저장됨" : ""}</span>
+                        {it.check_note && <div className="muted small">{it.check_note}</div>}
+                        <p>{it.text}</p>
+                        {pageChips(it.pages, "cite")}
+                        {fb(it)}
+                      </div>
                     </div>
-                  </div>
-                ))}
-                <h3 className="sec ai">◆ AI 제안 · 연구자 검토 필요 <span className="muted small">발표자료에 없는 추론 포함</span></h3>
+                  );
+                })}
+                <h3 className="sec ai">◆ AI 제안 · 연구자 검토 필요 <span className="muted small">발표자료에 없는 추론 포함 · 연구의 타당성·독창성은 판정하지 않음</span></h3>
                 {sugs.map((it) => (
                   <div key={it.id} className="item sug">
-                    <input type="checkbox" aria-label="저장할 항목으로 선택" checked={!!picked[it.id]} onChange={(e) => setPicked({ ...picked, [it.id]: e.target.checked })} />
+                    {pick(it)}
                     <div>
                       <span className="k ai">AI 제안 · {KIND[it.kind]}{it.saved ? " · 노트에 저장됨" : ""}</span>
                       <p>{it.text}</p>
@@ -355,15 +401,15 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
                 ))}
                 {gaps.map((g) => <div key={g.id} className="item gap"><b>근거 부족</b> · {g.text}</div>)}
                 <div className="savebar">
-                  <span className="muted small">AI는 연구의 타당성·독창성을 판정하지 않음 · 자동 저장 안 함</span>
+                  <span className="muted small">자동 저장 안 함 · 고른 항목만 노트에 저장</span>
                   <button className="btn primary" onClick={savePicked}>선택한 항목 저장</button>
                 </div>
-              </div>
+              </>
             )
           )}
 
           {tab === "note" && (
-            <div>
+            <>
               {total > 0 && (
                 <label>슬라이드 {cur} 노트 (자동 저장, 나만 보기)
                   <textarea id="slide-note" rows={4} value={noteDraft}
@@ -377,32 +423,39 @@ export default function Talk({ me, talkId, talks, saved, setSchedule, notify, pr
               {(d.saved_items || []).length === 0 && <div className="muted small">없음</div>}
               {(d.saved_items || []).map((it) => (
                 <div key={it.id} className={`item ${it.kind === "fact" ? "fact" : "sug"}`}>
-                  <div><span className="k">{it.kind === "fact" ? "사실" : `AI 제안 · ${KIND[it.kind]}`}</span> <StatusTag it={it} />
+                  <div><span className={`k ${it.kind === "fact" ? "ok" : "ai"}`}>{it.kind === "fact" ? "사실" : `AI 제안 · ${KIND[it.kind]}`}</span> <StatusTag it={it} />
                     <p>{it.text}</p>{pageChips(it.pages, it.kind === "fact" ? "cite" : "rel")}</div>
                 </div>
               ))}
-            </div>
+            </>
           )}
 
           {tab === "sum" && (
-            !canAI ? <div className="info">{blocked} 자료 기반 요약도 만들지 않음.</div>
+            !canAI ? <div className="info">{blocked} · 자료 기반 요약도 만들지 않음</div>
                 : d.summary ? (
-                  <div>
-                    <div className="info small">{d.summary.note} · 문장마다 근거 슬라이드의 인용을 코드로 확인함 (의미 검사는 하지 않음) · {d.summary.model_id}</div>
+                  <>
+                    <div className="info small">{d.summary.note}</div>
                     {d.summary.sentences.map((x, i) => (
                       <div key={i} className="sumitem">{x.text} {x.evidence_status === "verified" ? pageChips(x.pages, "cite") : <span className="muted small">· 근거 부족</span>}</div>
                     ))}
-                  </div>
+                  </>
                 ) : sumStep ? (
                   <Progress step={sumStep} />
-                ) : d.live_ai ? (
-                  <div>
-                    <div className="info">자료 기반 요약이 아직 없음.</div>
-                    <button className="btn primary block" id="runS" onClick={makeSummary}>자료 기반 요약 만들기</button>
-                    <div className="info small send">누르면 이 발표의 제목·초록·슬라이드 텍스트를 Google Gemini API로 보냄 (연구 프로필·노트는 보내지 않음). 요약은 발표마다 하나로, 다른 참가자도 같은 요약을 봄.</div>
-                  </div>
                 ) : (
-                  <div className="info">자료 기반 요약이 아직 없음 · 실시간 AI 작업자가 꺼져 있어 지금은 만들 수 없음.</div>
+                  <>
+                    {sumError && (
+                      <div className="info warn" role="alert">요약하지 못함 · {sumError} <button className="link" onClick={makeSummary}>다시 시도</button></div>
+                    )}
+                    {d.live_ai ? (
+                      <>
+                        <div className="info">자료 기반 요약 아직 없음</div>
+                        <button className="btn primary block" id="runS" onClick={makeSummary}>자료 기반 요약 만들기</button>
+                        <div className="info small send">Google Gemini API로 보내는 것: 이 발표의 제목·초록·슬라이드 텍스트 (연구 프로필·노트는 안 보냄) · 요약은 발표마다 하나, 모든 참가자가 같이 봄</div>
+                      </>
+                    ) : (
+                      <div className="info">자료 기반 요약 없음 · 지금은 만들 수 없음</div>
+                    )}
+                  </>
                 )
           )}
           </div>

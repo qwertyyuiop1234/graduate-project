@@ -33,14 +33,17 @@ export default function App() {
   const [mine, setMine] = useState(null);
   const [error, setError] = useState("");
   const [showProfile, setShowProfile] = useState(false);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState({ msg: "", error: false });
   const route = useRoute();
 
-  const notify = useCallback((msg) => {
-    setToast(msg);
+  // 알림: 화면 낭독기는 늘 있는 상태 영역(.sr)으로 듣는다. 오류는 사라지지 않고 "닫기"를 눌러야 닫힌다
+  const notify = useCallback((msg, tone) => {
+    const error = tone === "error";
+    setToast({ msg, error });
     window.clearTimeout(window.__toast);
-    window.__toast = window.setTimeout(() => setToast(""), 2600);
+    if (!error) window.__toast = window.setTimeout(() => setToast({ msg: "", error: false }), 2600);
   }, []);
+  const closeToast = () => setToast({ msg: "", error: false });
 
   const slug = route.slug;
   const base = `#/c/${slug}`;
@@ -93,7 +96,7 @@ export default function App() {
     try {
       setMine(await api("GET", `/api/conferences/${slug}/mine`));
     } catch (e) {
-      notify(`불러오지 못함 · ${e.message}`);
+      notify(`불러오지 못함 · ${e.message}`, "error");
     }
   };
 
@@ -126,7 +129,7 @@ export default function App() {
       await refreshMine();
       notify(status ? (status === "attend" ? "내 일정에 저장했어요" : "자료만 저장했어요") : "내 일정에서 뺐어요");
     } catch (e) {
-      notify(`저장 실패 · ${e.message}`);
+      notify(`저장 실패 · ${e.message}`, "error");
     }
   };
 
@@ -143,13 +146,15 @@ export default function App() {
 
   const ctx = { me, conf, talks, saved, otherDays, conflictsOf, setSchedule, notify, profile: mine?.profile, base, mine, refreshMine, openProfile: () => setShowProfile(true) };
   const isOrganizer = !!conf?.roles?.includes("organizer");
+  const onTt = route.page === "tt" || route.page === "talk";
   return (
     <div className="app">
       <TopBar
         right={(
           <>
             {isOrganizer && (
-              <a className={`btn sm ${route.page === "admin" ? "primary" : ""}`} href={`${base}/admin/members`}>관리</a>
+              <a className={`btn sm ${route.page === "admin" ? "primary" : ""}`} href={`${base}/admin/members`}
+                aria-current={route.page === "admin" ? "page" : undefined}>관리</a>
             )}
             <button className="profile-btn" onClick={() => setShowProfile(true)} aria-label="연구 프로필">
               <span className="avatar">{(me.name || "?").slice(0, 1)}</span><span className="pname">연구 프로필</span>
@@ -161,7 +166,7 @@ export default function App() {
                 clearPending(me.id); // 남은 보관본은 이 브라우저에서 지운다
                 setMe(null);
               } catch (e) {
-                notify(`로그아웃 실패 · ${e.message}`);
+                notify(`로그아웃 실패 · ${e.message}`, "error");
               }
             }}>로그아웃</button>
           </>
@@ -169,8 +174,9 @@ export default function App() {
         tabs={conf && (
           <nav className="tabbar" aria-label="학회 메뉴">
             <a className="tab conf" href="#/" title="내 학회 목록">{conf.conference.name} <span className="chev">▾</span></a>
-            <a className={`tab ${route.page === "tt" || route.page === "talk" ? "on" : ""}`} href={`${base}/`}>시간표</a>
-            <a className={`tab ${route.page === "mine" ? "on" : ""}`} href={`${base}/mine`}>내 일정 {shown ? `(${shown})` : ""}</a>
+            <a className={`tab ${onTt ? "on" : ""}`} href={`${base}/`} aria-current={onTt ? "page" : undefined}>시간표</a>
+            <a className={`tab ${route.page === "mine" ? "on" : ""}`} href={`${base}/mine`}
+              aria-current={route.page === "mine" ? "page" : undefined}>내 일정 {shown ? `(${shown})` : ""}</a>
           </nav>
         )}
       />
@@ -188,12 +194,18 @@ export default function App() {
       )}
       {conf && (
         <nav className="bnav" aria-label="하단 메뉴">
-          <a className={route.page === "home" ? "on" : ""} href="#/"><Icon d={ICON.home} /><span>내 학회</span></a>
-          <a className={route.page === "tt" || route.page === "talk" ? "on" : ""} href={`${base}/`}><Icon d={ICON.grid} /><span>시간표</span></a>
-          <a className={route.page === "mine" ? "on" : ""} href={`${base}/mine`}><Icon d={ICON.star} /><span>내 일정</span></a>
+          <a className={route.page === "home" ? "on" : ""} href="#/" aria-current={route.page === "home" ? "page" : undefined}><Icon d={ICON.home} /><span>내 학회</span></a>
+          <a className={onTt ? "on" : ""} href={`${base}/`} aria-current={onTt ? "page" : undefined}><Icon d={ICON.grid} /><span>시간표</span></a>
+          <a className={route.page === "mine" ? "on" : ""} href={`${base}/mine`} aria-current={route.page === "mine" ? "page" : undefined}><Icon d={ICON.star} /><span>내 일정</span></a>
         </nav>
       )}
-      {toast && <div className="toast" role="status">{toast}</div>}
+      <div className="sr" role="status">{toast.msg}</div>
+      {toast.msg && (
+        <div className={`toast ${toast.error ? "error" : ""}`}>
+          <span>{toast.msg}</span>
+          {toast.error && <button className="link" onClick={closeToast}>닫기</button>}
+        </div>
+      )}
     </div>
   );
 }

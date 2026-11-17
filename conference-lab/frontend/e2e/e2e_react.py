@@ -75,7 +75,8 @@ with sync_playwright() as p:
     page.click("#runA")
     page.wait_for_selector(".item.fact", timeout=15000)
     panel = page.inner_text(".panel")
-    check("인용 확인됨" in panel and "AI 제안" in panel and "gemini" in panel, "analysis shows facts, labeled suggestions, model")
+    model = page.get_attribute(".ctx.done .tag", "title") or ""  # 모델 이름은 결과 출처 표시의 title에 있다
+    check("인용 확인됨" in panel and "AI 제안" in panel and "gemini" in model, "analysis shows facts, labeled suggestions, model")
     page.locator(".item.fact .chip.cite").first.click()
     check(page.inner_text(".navrow span") != "2 / 27", "evidence chip jumps to the cited slide")
     page.locator(".item.fact input[type=checkbox]").first.check()

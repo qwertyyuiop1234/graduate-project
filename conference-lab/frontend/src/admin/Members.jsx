@@ -37,7 +37,7 @@ function AddForm({ slug, onAdded }) {
   return (
     <form className="card addform" onSubmit={submit}>
       <h2>멤버 추가</h2>
-      <p className="muted small">가입된 이메일이면 그 계정을 연결하고, 없으면 임시 비밀번호로 계정을 만든다.</p>
+      <p className="muted small">가입된 이메일이면 그 계정을 연결하고, 없으면 임시 비밀번호로 계정을 만듦</p>
       <div className="grid3">
         <label>이메일<input type="email" required value={f.email} onChange={set("email")} /></label>
         <label>이름<input required value={f.name} onChange={set("name")} /></label>
@@ -74,7 +74,7 @@ function CsvForm({ slug, onAdded }) {
   return (
     <form className="card addform" onSubmit={submit}>
       <h2>CSV로 한 번에 등록</h2>
-      <p className="muted small">첫 줄은 <code>email,name,role</code>. 역할은 organizer(주최자)·speaker(발표자)·attendee(참가자). 한 행이라도 틀리면 아무도 등록하지 않는다.</p>
+      <p className="muted small">첫 줄은 <code>email,name,role</code>. 역할은 organizer(주최자)·speaker(발표자)·attendee(참가자). 한 행이라도 틀리면 아무도 등록하지 않음</p>
       <label>CSV 파일<input type="file" accept=".csv,text/csv" onChange={readFile} /></label>
       <label>또는 직접 붙여넣기<textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={CSV_SAMPLE} /></label>
       <ErrorBox error={error} />
@@ -88,6 +88,7 @@ export default function Members({ slug, notify, onChanged }) {
   const [error, setError] = useState("");
   const [created, setCreated] = useState([]);
   const [removing, setRemoving] = useState(null);
+  const [hostChange, setHostChange] = useState(null); // { m, role }: 세션 호스트의 역할을 바꾸기 전에 확인
 
   const load = async () => {
     try {
@@ -102,13 +103,14 @@ export default function Members({ slug, notify, onChanged }) {
   }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const changeRole = async (m, role) => {
+    setHostChange(null);
     try {
       await api("PUT", `/api/admin/${slug}/members/${m.id}`, { role });
       notify(`${m.name}: ${ROLE_KO[role]}(으)로 바꿨어요`);
       await load();
       await onChanged();
     } catch (e) {
-      notify(e.status === 409 ? "주최자가 한 명뿐이라 바꿀 수 없어요" : errorText(e));
+      notify(e.status === 409 ? "주최자가 한 명뿐이라 바꿀 수 없어요" : errorText(e), "error");
       await load();
     }
   };
@@ -122,7 +124,7 @@ export default function Members({ slug, notify, onChanged }) {
       await load();
       await onChanged();
     } catch (e) {
-      notify(e.status === 409 ? "주최자가 한 명뿐이라 내보낼 수 없어요" : errorText(e));
+      notify(e.status === 409 ? "주최자가 한 명뿐이라 내보낼 수 없어요" : errorText(e), "error");
     }
   };
 
@@ -147,7 +149,7 @@ export default function Members({ slug, notify, onChanged }) {
             </div>
             <label className="sr-label">
               <span className="sr">{m.name} 역할</span>
-              <select value={m.role} onChange={(e) => changeRole(m, e.target.value)}>
+              <select value={m.role} onChange={(e) => (m.role === "host" ? setHostChange({ m, role: e.target.value }) : changeRole(m, e.target.value))}>
                 {m.role === "host" && <option value="host" disabled>{ROLE_KO.host}</option>}
                 {ASSIGNABLE.map((r) => <option key={r} value={r}>{ROLE_KO[r]}</option>)}
               </select>
@@ -161,10 +163,19 @@ export default function Members({ slug, notify, onChanged }) {
       {removing && (
         <Modal title="학회에서 내보내기" onClose={() => setRemoving(null)}>
           <p><b>{removing.name}</b> ({removing.email})을(를) 이 학회에서 내보낼까요?</p>
-          <p className="muted small">역할과 발표자 연결만 지운다. 계정과 그 사람이 쓴 노트·일정은 남는다.</p>
+          <p className="muted small">역할과 발표자 연결만 지움 · 계정과 그 사람이 쓴 노트·일정은 남음</p>
           <div className="actions">
             <button className="btn ghost" onClick={() => setRemoving(null)}>취소</button>
             <button className="btn danger-fill" onClick={remove}>내보내기</button>
+          </div>
+        </Modal>
+      )}
+      {hostChange && (
+        <Modal title={`${hostChange.m.name}의 세션 호스트 역할을 바꿀까요?`} onClose={() => setHostChange(null)}>
+          <p>{ROLE_KO[hostChange.role]}(으)로 바꿈 · 이 화면에서는 세션 호스트를 다시 줄 수 없음.</p>
+          <div className="actions">
+            <button className="btn ghost" onClick={() => setHostChange(null)}>취소</button>
+            <button className="btn danger-fill" onClick={() => changeRole(hostChange.m, hostChange.role)}>역할 바꾸기</button>
           </div>
         </Modal>
       )}

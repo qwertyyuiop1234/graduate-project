@@ -26,7 +26,7 @@ export default function Login({ onDone }) {
   return (
     <main className="login">
       <h1>로그인</h1>
-      <p className="muted">가상 학회 데모 계정으로 들어갑니다. 비밀번호는 seed 문서(backend/README.md)에 있습니다.</p>
+      <p className="muted">가상 학회 데모 · 비밀번호는 데모 안내 참고</p>
       <form onSubmit={submit}>
         <label>이메일<input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label>비밀번호<input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>

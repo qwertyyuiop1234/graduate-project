@@ -1,5 +1,5 @@
 import { hhmm, minutes } from "./api.js";
-import { AiMark, Speaker } from "./Timetable.jsx";
+import { AiMark, Speaker, StarButton } from "./Timetable.jsx";
 
 // 목업 "내 일정": 공통 일정과 저장한 발표를 시간순으로. 시간이 겹치는 "참석" 발표는 빨간 묶음으로 보여 준다
 export default function MySchedule({ conf, talks, saved, otherDays, conflictsOf, setSchedule, base }) {
@@ -36,7 +36,7 @@ export default function MySchedule({ conf, talks, saved, otherDays, conflictsOf,
           <button className="btn sm" onClick={() => setSchedule(t.id, t.status === "attend" ? "material_only" : "attend")}>
             {t.status === "attend" ? "자료만 저장으로 변경" : "참석으로 변경"}
           </button>
-          <button className="btn sm ghost" onClick={() => setSchedule(t.id, null)}>내 일정에서 빼기</button>
+          <StarButton id={t.id} title={t.title} saved={saved} setSchedule={setSchedule} />
         </div>
       </div>
     );
@@ -46,7 +46,7 @@ export default function MySchedule({ conf, talks, saved, otherDays, conflictsOf,
     ...(conf?.timetable.common_events || []).map((c) => ({ at: minutes(c.starts_at), el: (
       <div key={`c${c.id ?? c.name}`} className="card common">
         <div className="t">{hhmm(c.starts_at)}</div>
-        <div className="main"><b>{c.name}</b> · 공통{c.place ? ` · ${c.place}` : ""}</div>
+        <div className="main"><b>{c.name}</b>{c.place ? ` · ${c.place}` : ""}</div>
       </div>
     ) })),
     ...mine.filter((t) => !groupOf[t.id]).map((t) => ({ at: minutes(t.starts_at), el: row(t) })),
@@ -70,8 +70,8 @@ export default function MySchedule({ conf, talks, saved, otherDays, conflictsOf,
           <p>{conf?.conference.start_date} · 저장 {mine.length}개 · 참석 {mine.length - nMat} · 자료만 {nMat}</p>
         </div>
       </div>
-      {otherDays > 0 && <div className="info">다른 날 저장한 발표 {otherDays}개는 이 화면(첫날)에 없음.</div>}
-      {mine.length === 0 && <div className="info">아직 저장한 발표가 없음. 시간표에서 ☆을 눌러 저장.</div>}
+      {otherDays > 0 && <div className="info">다른 날 저장한 발표 {otherDays}개는 이 화면(첫날)에 없음</div>}
+      {mine.length === 0 && <div className="info">아직 저장한 발표 없음 · 시간표에서 ☆을 눌러 저장</div>}
       <section className="sched">{items.map((x) => x.el)}</section>
     </main>
   );

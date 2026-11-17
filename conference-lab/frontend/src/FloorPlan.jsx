@@ -2,11 +2,11 @@
 // 실제 건물 모양이 아니라 층별 배치 예시다. 공통 일정이 가장 많이 열리는 장소를 큰 홀로 그린다.
 import { roomColor } from "./Timetable.jsx";
 
-const CELL_W = 74;
+const CELL_W = 82;
 const CELL_H = 54;
 const GAP = 10;
 const PAD = 14;
-const HALL_W = 140;
+const HALL_W = 160;
 
 function hallOf(commons) {
   const count = {};
@@ -37,7 +37,7 @@ export default function FloorPlan({ conf, rooms, commons, picked, onPick }) {
   const width = PAD * 2 + (hall ? HALL_W + GAP * 3 + CELL_W * 2 + GAP : CELL_W * 4 + GAP * 3);
 
   return (
-    <details className="card loc" open>
+    <details className="card loc">
       <summary>
         <span className="pin" aria-hidden="true">⌖</span>
         <div>
@@ -57,7 +57,7 @@ export default function FloorPlan({ conf, rooms, commons, picked, onPick }) {
                 <g>
                   <rect x={PAD} y={s.top + 20} width={HALL_W} height={s.h - 22} rx="8" fill="#f1f1f3" stroke="#a1a1aa" />
                   <text x={PAD + HALL_W / 2} y={s.top + 20 + (s.h - 22) / 2 - 4} textAnchor="middle" fontSize="14" fontWeight="700" fill="#3f3f46">{hall.name}</text>
-                  <text x={PAD + HALL_W / 2} y={s.top + 20 + (s.h - 22) / 2 + 14} textAnchor="middle" fontSize="11" fill="#52525b">{hall.events}</text>
+                  <text x={PAD + HALL_W / 2} y={s.top + 20 + (s.h - 22) / 2 + 14} textAnchor="middle" fontSize="12" fill="#52525b">{hall.events}</text>
                 </g>
               )}
               {s.list.map((r, i) => {
@@ -74,7 +74,7 @@ export default function FloorPlan({ conf, rooms, commons, picked, onPick }) {
                       stroke={on ? "#4f46e5" : "#d4d4d8"} strokeWidth={on ? 2.5 : 1.2} />
                     <rect x={x + 8} y={ry + 9} width="9" height="9" rx="2" fill={color} />
                     <text x={x + 22} y={ry + 18} fontSize="13" fontWeight="700" fill="#18181b">{(r.name || `${r.code}호`).slice(0, 7)}</text>
-                    <text x={x + 8} y={ry + 40} fontSize="11" fill="#52525b">{(r.track || "").slice(0, 8)}</text>
+                    <text x={x + 8} y={ry + 40} fontSize="12" fill="#52525b">{(r.track || "").slice(0, 8)}</text>
                   </g>
                 );
               })}
@@ -86,7 +86,7 @@ export default function FloorPlan({ conf, rooms, commons, picked, onPick }) {
           </text>
         </svg>
       </div>
-      <p className="muted small">평면도는 호실 정보로 그린 예시 배치. 호실을 누르면 그 호실 시간표만 보여 준다.</p>
+      <p className="muted small">호실 정보로 그린 예시 배치 · 호실을 누르면 그 호실 시간표만 보여 줌</p>
     </details>
   );
 }

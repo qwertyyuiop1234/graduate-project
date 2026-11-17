@@ -98,7 +98,8 @@ try:
         check(True, "analysis shows progress steps")
         page.wait_for_selector(".item.fact", timeout=30000)
         panel = page.inner_text(".panel")
-        check("실시간 생성" in panel and "e2e-fake-model" in panel, "result labeled live with model")
+        model = page.get_attribute(".ctx.done .tag", "title") or ""  # 모델 이름은 결과 출처 표시의 title에 있다
+        check("실시간 생성" in panel and "e2e-fake-model" in model, "result labeled live with model")
         # 한국어 슬라이드: 인용은 코드로 확인하지만 의미 검사(영어 전용 MiniCheck)는 못 해 근거 부족 + 이유
         check("근거 부족" in panel and "한국어 자료라 의미 검사" in panel and "E2E 가짜 응답" in panel,
               "Korean evidence shows why it is not verified")
@@ -155,10 +156,10 @@ try:
         worker.wait(timeout=15)
         page.reload()
         page.wait_for_selector(".recs")
-        check("작업자가 꺼져" not in page.inner_text(".recs") and page.locator("#runR").count() == 0, "no recommend button when worker is off")
+        check("추천받을 수 없음" not in page.inner_text(".recs") and page.locator("#runR").count() == 0, "no recommend button when worker is off")
         page.locator("a.talk", has_text="Attention 커널 융합").first.click()
         page.wait_for_selector("#runA")
-        check("작업자가 꺼져 있음" in page.inner_text(".panel"), "analysis says live worker is off")
+        check("지금은 실시간 분석을 쓸 수 없음" in page.inner_text(".panel"), "analysis says live analysis is off")
         page.click("[role=tab]:has-text('요약')")
         check("지금은 만들 수 없음" in page.inner_text(".panel"), "summary says it cannot be made now")
 

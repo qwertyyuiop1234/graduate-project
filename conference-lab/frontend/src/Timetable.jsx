@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, hhmm, minutes, waitJob } from "./api.js";
+import { api, hhmm, localTime, minutes, waitJob } from "./api.js";
 import FloorPlan from "./FloorPlan.jsx";
 
 // 실제 공개 발표(demo_label)는 "(가상)" 대신 실제 자료 표시 (AGENTS.md §11)
@@ -13,34 +13,36 @@ export function Speaker({ t }) {
 
 // AI 게이트가 분석을 막는 이유 (backend material.ai_usable_slides의 reason)
 export const AI_REASON = {
-  not_viewable: ["AI 분석 불가", "볼 수 있는 자료 중 AI 처리를 허용한 자료가 없어 근거 자료 없음."],
-  no_material: ["자료 미공개", "발표자료가 공개되지 않아 근거 자료 없음."],
-  ai_not_allowed: ["AI 처리 비허용", "발표자가 이 자료의 AI 처리를 허용하지 않음. 열람만 가능하며 외부 LLM으로 보내지 않음."],
-  not_ready: ["자료 처리 중", "자료 처리가 아직 끝나지 않아 분석할 수 없음."],
-  no_usable_slides: ["추출된 텍스트 없음", "텍스트를 추출한 슬라이드가 없어 근거 자료 없음."],
+  not_viewable: ["연구 연결 불가", "볼 수 있는 자료 중 AI 처리를 허용한 자료가 없음 · 근거 자료 없음"],
+  no_material: ["자료 미공개", "발표자료가 공개되지 않음 · 근거 자료 없음"],
+  ai_not_allowed: ["AI 처리 비허용", "발표자가 AI 처리를 허용하지 않음 · 열람만 가능"],
+  not_ready: ["자료 처리 중", "자료 처리가 아직 끝나지 않음 · 지금은 분석할 수 없음"],
+  no_usable_slides: ["추출된 텍스트 없음", "텍스트를 추출한 슬라이드가 없음 · 근거 자료 없음"],
 };
 
 export const aiReason = (t) => (t.ai_reason !== undefined ? t.ai_reason
   : t.no_material ? "no_material" : t.ai_allowed ? null : "ai_not_allowed");
 
+// 연구 연결이 되는 발표는 표시하지 않고, 안 되는 경우(예외)만 회색 글자로 알린다
 export function AiMark({ t }) {
   const r = aiReason(t);
-  if (r) return <span className="tag muted">{AI_REASON[r]?.[0] || "분석 불가"}</span>;
-  return <span className="tag ok">연구 연결 가능</span>;
+  return r ? <span className="tag muted">{AI_REASON[r]?.[0] || "분석 불가"}</span> : null;
 }
 
-export function StarButton({ id, saved, setSchedule }) {
+export function StarButton({ id, title, saved, setSchedule }) {
   const st = saved.get(id);
   return (
+    // 켜고 끄는 버튼: 이름은 고정하고 상태는 aria-pressed로만 알린다 ("빼기, 눌림"처럼 겹쳐 읽히지 않게)
     <button className={`star ${st ? "on" : ""}`} aria-pressed={!!st} title={st ? "내 일정에서 빼기" : "내 일정에 저장"}
+      aria-label={`내 일정: ${title}`}
       onClick={(e) => { e.preventDefault(); setSchedule(id, st ? null : "attend"); }}>
-      {st ? "★" : "☆"}
+      <span aria-hidden="true">{st ? "★" : "☆"}</span>
     </button>
   );
 }
 
-// 호실 색: 작은 사각 점과 세션 왼쪽 띠에만 쓴다 (목업 규칙)
-const ROOM_COLORS = ["#0e7490", "#a16207", "#4d7c0f", "#be185d", "#6d28d9", "#0f766e", "#b45309", "#1d4ed8"];
+// 호실 색: 작은 사각 점과 세션 왼쪽 띠에만 쓴다 (목업 규칙). 보라·초록 계열은 연구 연결 패널 전용이라 피한다
+const ROOM_COLORS = ["#0e7490", "#a16207", "#4d7c0f", "#be185d", "#57534e", "#0f766e", "#b45309", "#0369a1"];
 export const roomColor = (i) => ROOM_COLORS[i % ROOM_COLORS.length];
 
 // 세로 시간축: 세션 구간은 비례(1분 = PPM px), 공통 일정·빈 시간은 고정 높이로 압축 (목업과 같은 방식)
@@ -112,7 +114,7 @@ function Grid({ rooms, commons, base, saved, conflictsOf, setSchedule, focus }) 
                         const cf = conflictsOf(t.id).length;
                         const y0 = ax.yOf(minutes(t.starts_at)) - top;
                         return (
-                          <a key={t.id} href={`${base}/talk/${t.id}`} title={t.title}
+                          <a key={t.id} href={`${base}/talk/${t.id}`} title={t.demo_label ? `${t.title} · ${t.demo_label}` : t.title}
                             className={`talk vt-talk ${t.demo_label ? "realtalk" : ""} ${st ? "starred" : ""} ${focus === "mine" && !st ? "dim" : ""}`}
                             style={{ top: y0, height: ax.yOf(minutes(t.ends_at)) - top - y0 }}>
                             <span className="vt-tm">
@@ -121,7 +123,7 @@ function Grid({ rooms, commons, base, saved, conflictsOf, setSchedule, focus }) 
                               {st === "material_only" && <i className="mk-mat">자료만</i>}
                             </span>
                             <span className="vt-ttl">{t.title}</span>
-                            <StarButton id={t.id} saved={saved} setSchedule={setSchedule} />
+                            <StarButton id={t.id} title={t.title} saved={saved} setSchedule={setSchedule} />
                           </a>
                         );
                       })}
@@ -161,23 +163,29 @@ function Agenda({ rooms, commons, base, saved, conflictsOf, setSchedule, focus }
     <div key={m}>
       <div className="ag-time">{fmt(m)}</div>
       {slots.get(m).commons.map((c) => (
-        <div key={c.id ?? c.name} className="ag-common"><b>{c.name}</b> · {hhmm(c.starts_at)}–{hhmm(c.ends_at)}{c.place ? ` · ${c.place}` : ""} · 공통</div>
+        <div key={c.id ?? c.name} className="ag-common"><b>{c.name}</b> · {hhmm(c.starts_at)}–{hhmm(c.ends_at)}{c.place ? ` · ${c.place}` : ""}</div>
       ))}
       {slots.get(m).talks.map((t) => {
         const st = saved.get(t.id);
         const cf = conflictsOf(t.id);
+        const hasTags = aiReason(t) || cf.length > 0 || st === "material_only";
         return (
           <a key={t.id} href={`${base}/talk/${t.id}`} className={`talk ag-card ${t.demo_label ? "realtalk" : ""} ${st ? "starred" : ""}`}>
             <div className="body">
-              <div className="meta"><span className="rm"><i className="swatch" style={{ background: t.color }} />{t.room.name || `${t.room.code}호`}</span><span>{t.session}</span></div>
-              <div className="ttl">{t.title}</div>
-              <div className="tags">
-                <Speaker t={t} /> <AiMark t={t} />
-                {cf.length > 0 && <span className="pill conflict">겹침 · {cf[0].room}호</span>}
-                {st === "material_only" && <span className="pill mat">자료만 저장</span>}
+              <div className="meta">
+                <span className="rm"><i className="swatch" style={{ background: t.color }} />{t.room.name || `${t.room.code}호`}</span>
+                <span>{t.session}</span><span aria-hidden="true">·</span><Speaker t={t} />
               </div>
+              <div className="ttl">{t.title}</div>
+              {hasTags && (
+                <div className="tags">
+                  <AiMark t={t} />
+                  {cf.length > 0 && <span className="pill conflict">겹침 · {cf[0].room}호</span>}
+                  {st === "material_only" && <span className="pill mat">자료만 저장</span>}
+                </div>
+              )}
             </div>
-            <StarButton id={t.id} saved={saved} setSchedule={setSchedule} />
+            <StarButton id={t.id} title={t.title} saved={saved} setSchedule={setSchedule} />
           </a>
         );
       })}
@@ -186,10 +194,12 @@ function Agenda({ rooms, commons, base, saved, conflictsOf, setSchedule, focus }
 }
 
 // 1단계 입구: 연구 프로필 기반 추천 + 추천 이유 한 줄 (AGENTS.md §1, §5). 실시간 작업자가 만든다
+const REC_FIRST = 3; // 처음에는 3개만, 나머지는 "더 보기"
 function Recommendations({ mine, talks, saved, setSchedule, notify, refreshMine, openProfile, slug, base }) {
   const rec = mine?.recommendations;
   const pendingJob = mine?.jobs?.recommend;
   const [step, setStep] = useState(null);
+  const [more, setMore] = useState(false);
   const gone = useRef(false);
   const following = useRef(new Set()); // 같은 작업을 두 번 따라가지 않게 (개발 모드는 효과를 두 번 실행한다)
   useEffect(() => { // StrictMode(개발)는 마운트를 두 번 하므로 다시 들어올 때 되돌린다
@@ -209,7 +219,7 @@ function Recommendations({ mine, talks, saved, setSchedule, notify, refreshMine,
       }
     } catch (e) {
       if (!gone.current) {
-        notify(`추천하지 못함 · ${e.message}`);
+        notify(`추천하지 못함 · ${e.message}`, "error");
         await refreshMine(); // 실패한 작업을 다시 "진행 중"으로 읽지 않게
       }
     }
@@ -227,7 +237,7 @@ function Recommendations({ mine, talks, saved, setSchedule, notify, refreshMine,
       const r = await api("POST", `/api/conferences/${slug}/recommendations`);
       return follow(r.job.id);
     } catch (e) {
-      notify(`추천하지 못함 · ${e.message}`);
+      notify(`추천하지 못함 · ${e.message}`, "error");
       setStep(null);
     }
   };
@@ -237,59 +247,67 @@ function Recommendations({ mine, talks, saved, setSchedule, notify, refreshMine,
       await refreshMine();
       notify("관심 없음으로 기록 · 추천에서 뺐어요");
     } catch (e) {
-      notify(`기록 실패 · ${e.message}`);
+      notify(`기록 실패 · ${e.message}`, "error");
     }
   };
 
+  const canAsk = mine?.profile && mine?.live_ai && !step;
   const items = (rec?.items || []).filter((it) => talks[it.talk_id]);
   const elsewhere = (rec?.items || []).length - items.length; // 시간표는 첫날만 불러온다
   return (
-    <section className="recs" aria-labelledby="rec-h">
+    <section className="card recs" aria-labelledby="rec-h">
       <div className="rechead">
         <h2 id="rec-h">내 연구와 가까운 발표</h2>
         <span className="tag ai">AI 추천</span>
         <span className="grow" />
-        {mine?.profile && mine?.live_ai && !step && (
-          <button className="btn small" id="runR" onClick={ask}>{rec ? "다시 추천받기" : "추천받기"}</button>
-        )}
+        {canAsk && <button className="btn small" id="runR" onClick={ask}>{rec ? "다시 추천받기" : "추천받기"}</button>}
       </div>
+      {canAsk && <div className="info small send">Google Gemini API로 보냄: 연구 프로필 · AI 허용 발표 상위 5개의 제목·초록·슬라이드 일부</div>}
       {!mine?.profile ? (
-        <div className="info">연구 프로필을 입력하면 관련 발표를 추천함. <button className="link" onClick={openProfile}>연구 프로필 입력</button></div>
+        <div className="info">연구 프로필을 입력하면 관련 발표를 추천함 <button className="link" onClick={openProfile}>연구 프로필 입력</button></div>
       ) : step ? (
         <div className="info" role="status" aria-live="polite"><b>{step}</b> · 발표 순위 계산 → 추천 이유 작성 (1–2분 걸릴 수 있음)</div>
       ) : !rec ? (
         <div className="muted small">
-          {mine.live_ai ? "아직 추천 없음 · ‘추천받기’를 누르면 지금 연구 프로필로 추천함." : "아직 추천 없음 · 실시간 AI 작업자가 꺼져 있어 지금은 추천할 수 없음."}
+          {mine.live_ai ? "아직 추천 없음 · ‘추천받기’를 누르면 지금 연구 프로필로 추천함" : "아직 추천 없음 · 지금은 추천받을 수 없음"}
         </div>
       ) : (
         <>
           {rec.stale && <div className="info warn">추천을 만든 뒤 연구 프로필이 바뀜 · 다시 추천받으면 지금 프로필로 만듦</div>}
-          {items.length === 0 && elsewhere === 0 && <div className="muted small">추천한 발표를 모두 ‘관심 없음’으로 뺐음.</div>}
+          {items.length === 0 && elsewhere === 0 && <div className="muted small">추천한 발표를 모두 ‘관심 없음’으로 뺐음</div>}
           {elsewhere > 0 && <div className="muted small">다른 날 발표 {elsewhere}개도 추천됨 (이 화면은 첫날 시간표만 보여 줌)</div>}
-          <ol className="reclist">
-            {items.map((it) => {
-              const t = talks[it.talk_id];
-              return (
-                <li key={it.talk_id} className="rec">
-                  <div className="row">
-                    <span className="time">{hhmm(t.starts_at)}</span>
-                    <a className="title" href={`${base}/talk/${t.id}`}>{t.title}</a>
-                    <StarButton id={t.id} saved={saved} setSchedule={setSchedule} />
-                  </div>
-                  <div className="meta">{t.roomName || `${t.room}호`} · <Speaker t={t} /> <AiMark t={t} /></div>
-                  <p className="reason">
-                    {it.reason_source === "ai" ? <span className="k ai">추천 이유 (AI)</span> : <span className="k">초록 기준</span>} {it.reason}
-                  </p>
-                  <button className="btn ghost small" onClick={() => dismiss(t.id)}>관심 없음</button>
-                </li>
-              );
-            })}
-          </ol>
-          <div className="muted small">{(rec.created_at || "").replace("T", " ")} · {rec.model_id} · 자료·초록 기반 추천이며 연구 가치를 판단하지 않음</div>
+          {items.length > 0 && (
+            <ol className="reclist">
+              {items.slice(0, more ? items.length : REC_FIRST).map((it) => {
+                const t = talks[it.talk_id];
+                return (
+                  <li key={it.talk_id} className="rec">
+                    <div className="body">
+                      <a className="title" href={`${base}/talk/${t.id}`}>{t.title}</a>
+                      <div className="meta">{hhmm(t.starts_at)} · {t.roomName || `${t.room}호`} · <Speaker t={t} /> <AiMark t={t} /></div>
+                      <p className="reason">
+                        {it.reason_source === "ai" ? <span className="k ai">추천 이유 (AI)</span> : <span className="k">초록 기준</span>} {it.reason}
+                      </p>
+                    </div>
+                    <div className="side">
+                      <StarButton id={t.id} title={t.title} saved={saved} setSchedule={setSchedule} />
+                      <button className="btn ghost small" onClick={() => dismiss(t.id)} aria-label={`관심 없음: ${t.title}`}>관심 없음</button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          <div className="recfoot">
+            {items.length > REC_FIRST && (
+              <button className="btn ghost small" onClick={() => setMore(!more)} aria-expanded={more}>
+                {more ? "접기" : `더 보기 (${items.length - REC_FIRST})`}
+              </button>
+            )}
+            <span className="grow" />
+            <span className="muted small">{localTime(rec.created_at)} 기준</span>
+          </div>
         </>
-      )}
-      {mine?.profile && mine?.live_ai && !step && (
-        <div className="muted small send">추천받기를 누르면 연구 프로필과, AI 처리를 허용한 발표 상위 5개의 제목·초록·관련 슬라이드 일부를 Google Gemini API로 보냄. 순위 계산은 이 서버에서 함.</div>
       )}
     </section>
   );
@@ -306,31 +324,32 @@ export default function Timetable({ conf, saved, conflictsOf, setSchedule, base,
   const shown = tt.rooms.map((r, i) => ({ ...r, color: roomColor(i) }))
     .filter((r) => r.sessions.length && (!room || r.code === room));
   const props = { rooms: shown, commons: tt.common_events, base, saved, conflictsOf, setSchedule, focus };
+  const roomName = room && (tt.rooms.find((r) => r.code === room)?.name || `${room}호`);
   return (
     <main>
-      <Recommendations key={conf.conference.slug} slug={conf.conference.slug} base={base} mine={mine} talks={talks} saved={saved} setSchedule={setSchedule}
-        notify={notify} refreshMine={refreshMine} openProfile={openProfile} />
       <div className="page-h">
         <div><h1>시간표</h1><p>{conf.conference.start_date} · 현지 시간</p></div>
       </div>
+      <Recommendations key={conf.conference.slug} slug={conf.conference.slug} base={base} mine={mine} talks={talks} saved={saved} setSchedule={setSchedule}
+        notify={notify} refreshMine={refreshMine} openProfile={openProfile} />
       {tt.rooms.length > 0 && (
         <FloorPlan conf={conf.conference} rooms={tt.rooms} commons={tt.common_events} picked={room} onPick={setRoom} />
       )}
-      {empty ? <div className="info">아직 등록된 일정이 없음.</div> : (
+      {empty ? <div className="info">아직 등록된 일정 없음</div> : (
         <section className="card">
           <div className="tt-tools">
             {[["all", "전체"], ["mine", `★ 내 일정 ${saved.size}`]].map(([k, label]) => (
-              <button key={k} className={`chip ${focus === k ? "on" : ""}`} onClick={() => setFocus(k)}>{label}</button>
+              <button key={k} className={`chip ${focus === k ? "on" : ""}`} aria-pressed={focus === k} onClick={() => setFocus(k)}>{label}</button>
             ))}
             {room && (
-              <button className="chip on" onClick={() => setRoom(null)} aria-label="호실 선택 해제">
-                {tt.rooms.find((r) => r.code === room)?.name || `${room}호`}만 보기 ✕
+              <button className="chip on" onClick={() => setRoom(null)} aria-label={`${roomName}만 보기 해제`}>
+                {roomName}만 보기 ✕
               </button>
             )}
             <span className="grow" />
-            <div className="seg">
+            <div className="seg" role="group" aria-label="보기 방식">
               {[["list", "목록"], ["grid", "그리드"]].map(([k, label]) => (
-                <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{label}</button>
+                <button key={k} className={view === k ? "on" : ""} aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>
               ))}
             </div>
           </div>
