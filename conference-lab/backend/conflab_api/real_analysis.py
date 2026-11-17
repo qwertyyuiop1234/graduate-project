@@ -10,10 +10,13 @@ import sqlite3
 
 from conflab_db import analysis, demo, material, personal
 
+from . import mock_analysis
+
 KINDS = {"fact", "idea", "condition", "follow_up"}
 
 
 PROFILE_NOTICE = "이 결과는 지금의 연구 프로필이 아니라 테스트 프로필로 미리 만든 것임. 프로필에 맞춘 결과는 다시 생성해야 함."
+LIVE_NOTICE = "이 결과는 지금과 다른 연구 프로필로 만든 것임. 다시 분석하면 지금 프로필로 만든다."
 
 
 def profile_notice(conn: sqlite3.Connection, user_id: int, talk_id: int) -> str | None:
@@ -22,11 +25,26 @@ def profile_notice(conn: sqlite3.Connection, user_id: int, talk_id: int) -> str 
     snap = (prep or {}).get("profile")
     if not snap:
         return None
-    mine = personal.get_profile(conn, user_id, user_id) or {}
-    same = (mine.get("topic", "").strip() == snap.get("topic", "").strip()
-            and mine.get("problem", "").strip() == snap.get("problem", "").strip()
-            and [k.strip() for k in mine.get("keywords", [])] == [k.strip() for k in snap.get("keywords", [])])
-    return None if same else PROFILE_NOTICE
+    mine = personal.get_profile(conn, user_id, user_id)
+    return None if personal.same_profile(mine, snap) else PROFILE_NOTICE
+
+
+def source_of(a: dict) -> str:
+    """live = 작업자가 지금 프로필로 만든 결과, prepared = 오프라인 파이프라인 결과, example = 목업 예시 (가상)."""
+    if a.get("profile") is not None:
+        return "live"
+    return "example" if a.get("model_id") == mock_analysis.MODEL_ID else "prepared"
+
+
+def result_notice(conn: sqlite3.Connection, user_id: int, a: dict) -> str | None:
+    """결과 맨 위 안내: 결과를 만든 프로필이 지금 프로필과 다르면."""
+    src = source_of(a)
+    if src == "live":
+        mine = personal.get_profile(conn, user_id, user_id)
+        return None if personal.same_profile(mine, a["profile"]) else LIVE_NOTICE
+    if src == "prepared":
+        return profile_notice(conn, user_id, a["talk_id"])
+    return None
 
 
 def run(conn: sqlite3.Connection, user_id: int, talk: dict, *, include_notes: bool):
@@ -34,7 +52,7 @@ def run(conn: sqlite3.Connection, user_id: int, talk: dict, *, include_notes: bo
     prep = demo.prepared(conn, talk["id"])
     if prep is None:
         return NotImplemented
-    gate = material.ai_usable_slides(conn, talk["id"])
+    gate = material.ai_usable_material(conn, talk["id"], viewer_id=user_id)  # 화면이 보여 주는 자료와 같은 자료
     if gate["reason"] is not None:
         return None
     by_page = {s["page_no"]: s["slide_id"] for s in gate["slides"]}

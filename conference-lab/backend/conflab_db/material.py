@@ -14,6 +14,17 @@ AI_PROCESSING = ("allowed", "not_allowed")
 STATUS = ("uploaded", "extracting", "ready", "failed")
 TIER_OF_SOURCE = {"text_layer": "T1", "pptx": "T1", "notes": "T1", "ocr": "T2", "vlm": "T3"}
 
+# 게이트가 AI 처리를 막은 이유별 안내 (ai_usable_slides의 reason). API와 작업자가 같은 문구를 쓴다
+GATE_MESSAGES = {
+    "no_material": "근거 자료 없음: 이 발표에는 올라온 자료가 없음",
+    "ai_not_allowed": "근거 자료 없음: 발표자가 이 자료의 AI 처리를 허용하지 않음",
+    "not_ready": "근거 자료 없음: 자료 처리가 아직 끝나지 않음",
+    "no_usable_slides": "근거 자료 없음: 텍스트를 추출한 슬라이드가 없음",
+    "not_viewable": "근거 자료 없음: 볼 수 있는 자료 중 AI 처리를 허용한 자료가 없음",
+    "private_only": "근거 자료 없음: 참가자 모두가 볼 수 있는 자료 중 AI 처리를 허용한 자료가 없음",
+    None: "근거 자료 없음: 이 발표 자료는 분석에 쓸 수 없음",
+}
+
 
 def _choice(value: str, allowed: tuple[str, ...], what: str) -> None:
     if value not in allowed:
@@ -149,3 +160,31 @@ def ai_usable_slides(conn: sqlite3.Connection, talk_id: int) -> dict:
     if not slides:
         return {"slides": [], "reason": "no_usable_slides"}
     return {"slides": slides, "reason": None}
+
+
+def ai_usable_material(conn: sqlite3.Connection, talk_id: int, *, viewer_id: int | None = None,
+                       shared: bool = False) -> dict:
+    """The one material AI work for this request may use, with its usable slides.
+
+    AI results quote slide text back to people, so on top of the AI gate (ai_usable_slides):
+    - viewer_id: only materials that user may view (their own analysis, recommendations)
+    - shared: only materials every member may view, never 'private' (a summary all members see)
+    Order: non-private materials first (lowest id), then private ones, so every viewer of a non-private
+    material gets the same one (and the shared summary); the talk page shows the same one first.
+    Returns {"material", "slides", "reason"}; reason None means usable.
+    """
+    gate = ai_usable_slides(conn, talk_id)
+    if gate["reason"] is not None:
+        return {"material": None, "slides": [], "reason": gate["reason"]}
+    by_material: dict[int, list[dict]] = {}
+    for s in gate["slides"]:
+        by_material.setdefault(s["material_id"], []).append(s)
+    candidates = sorted((get_material(conn, mid) for mid in by_material), key=lambda m: (m["visibility"] == "private", m["id"]))
+    for m in candidates:
+        material_id = m["id"]
+        if shared and m["visibility"] == "private":
+            continue
+        if viewer_id is not None and not can_view_material(conn, viewer_id, material_id):
+            continue
+        return {"material": m, "slides": by_material[material_id], "reason": None}
+    return {"material": None, "slides": [], "reason": "private_only" if shared else "not_viewable"}

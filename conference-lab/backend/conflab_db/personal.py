@@ -36,6 +36,18 @@ def get_profile(conn: sqlite3.Connection, actor_id: int, user_id: int) -> dict |
     return row
 
 
+def profile_snapshot(profile: dict | None) -> dict | None:
+    """The parts of a profile that AI results depend on (stored with each result)."""
+    if not profile:
+        return None
+    return {"topic": (profile.get("topic") or "").strip(), "problem": (profile.get("problem") or "").strip(),
+            "keywords": [k.strip() for k in profile.get("keywords") or [] if k.strip()]}
+
+
+def same_profile(a: dict | None, b: dict | None) -> bool:
+    return profile_snapshot(a) == profile_snapshot(b)
+
+
 def save_schedule(conn: sqlite3.Connection, user_id: int, talk_id: int, status: str = "attend") -> None:
     if status not in SCHEDULE_STATUS:
         raise ValidationError(f"status must be one of {SCHEDULE_STATUS}: {status!r}")

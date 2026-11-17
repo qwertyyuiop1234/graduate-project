@@ -37,7 +37,7 @@ FIXTURES: dict[str, list[dict]] = {
 
 def run(conn: sqlite3.Connection, user_id: int, talk: dict, *, include_notes: bool) -> int | None:
     """Create an analysis for this user and talk. Returns None if the AI gate refuses the talk."""
-    gate = material.ai_usable_slides(conn, talk["id"])
+    gate = material.ai_usable_material(conn, talk["id"], viewer_id=user_id)  # 화면이 보여 주는 자료와 같은 자료
     if gate["reason"] is not None:
         return None
     by_page = {s["page_no"]: s for s in gate["slides"]}

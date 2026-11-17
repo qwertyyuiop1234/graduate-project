@@ -16,8 +16,8 @@ from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from conflab_db import analysis, auth, conference, demo, log, material, open_db, personal
-from conflab_db.errors import AuthError, Conflict, NotFound, PermissionDenied, ValidationError
+from conflab_db import analysis, auth, conference, demo, jobs, log, material, open_db, personal, stage3
+from conflab_db.errors import AuthError, Conflict, NotFound, PermissionDenied, RateLimited, ValidationError
 
 from . import mock_analysis, real_analysis
 
@@ -31,7 +31,7 @@ COOKIE = "cl_session"
 app = FastAPI(title="Conference Lab API (prototype)")
 _sessions: dict[str, int] = {}  # token -> user id
 
-_STATUS = {NotFound: 404, PermissionDenied: 403, Conflict: 409, ValidationError: 422, AuthError: 401}
+_STATUS = {NotFound: 404, PermissionDenied: 403, Conflict: 409, ValidationError: 422, AuthError: 401, RateLimited: 429}
 for _err, _code in _STATUS.items():
     app.add_exception_handler(
         _err, lambda _req, exc, code=_code: JSONResponse({"detail": str(exc)}, status_code=code))
@@ -123,7 +123,7 @@ def conference_view(slug: str, user_id: int = Depends(current_user), conn: sqlit
     for r in tt["rooms"]:
         for s in r["sessions"]:
             for t in s["talks"]:
-                reason = material.ai_usable_slides(conn, t["id"])["reason"]
+                reason = material.ai_usable_material(conn, t["id"], viewer_id=user_id)["reason"]
                 t["no_material"] = reason == "no_material"
                 t["ai_allowed"] = reason != "ai_not_allowed"
                 t["ai_reason"] = reason  # None이면 분석 가능. not_ready·no_usable_slides도 구분해 보여 준다
@@ -135,12 +135,43 @@ def my_state(slug: str, user_id: int = Depends(current_user), conn: sqlite3.Conn
     """Everything private to the user in this conference: profile, schedule, dismissed recommendations."""
     conf = conference.get_conference_by_slug(conn, slug)
     _member(conn, user_id, conf["id"])
+    live = _expire_jobs(conn)
+    profile = personal.get_profile(conn, user_id, user_id)
+    dismissed = analysis.dismissed_talks(conn, user_id, conf["id"])
     return {
-        "profile": personal.get_profile(conn, user_id, user_id),
+        "profile": profile,
         "schedule": [{"talk_id": s["talk_id"], "status": s["status"]}
                      for s in personal.my_schedule(conn, user_id, conf["id"])],
-        "dismissed": analysis.dismissed_talks(conn, user_id, conf["id"]),
+        "dismissed": dismissed,
+        "recommendations": _recommendations_view(conn, user_id, conf["id"], profile, dismissed),
+        "jobs": {"recommend": jobs.view(jobs.pending(conn, user_id, "recommend", conference_id=conf["id"]))},
+        "live_ai": live,
     }
+
+
+def _expire_jobs(conn: sqlite3.Connection) -> bool:
+    """작업자가 없으면 기다리는 작업을 실패로 정리한다 (화면이 끝나지 않을 작업을 기다리지 않게). 작업자가 살아 있는지 돌려준다."""
+    alive = jobs.worker_alive(conn)
+    try:
+        with conn:
+            jobs.expire(conn, worker_alive=alive)
+    except sqlite3.OperationalError:  # 다른 쓰기가 잠금을 오래 쥐고 있다: 정리는 다음 요청에서 (읽기는 막지 않는다)
+        pass
+    return alive
+
+
+def _recommendations_view(conn: sqlite3.Connection, user_id: int, conference_id: int, profile: dict | None,
+                          dismissed: list[int]) -> dict | None:
+    """가장 최근 추천. '관심 없음'으로 뺀 발표는 보여 주지 않고, 추천 뒤 프로필이 바뀌었으면 stale."""
+    run = stage3.latest_recommendations(conn, user_id, user_id, conference_id)
+    if run is None:
+        return None
+    gone = set(dismissed)
+    return {"id": run["id"], "created_at": run["created_at"], "model_id": run["model_id"],
+            "stale": not personal.same_profile(profile, run["profile"]),
+            "items": [{"talk_id": it["talk_id"], "rank": it["rank"], "reason": it["reason"],
+                       "reason_source": it.get("reason_source", "ai"), "pages": it.get("pages", [])}
+                      for it in run.get("items", []) if it["talk_id"] not in gone]}
 
 
 class ProfileIn(BaseModel):
@@ -202,8 +233,10 @@ def _analysis_view(conn: sqlite3.Connection, user_id: int, a: dict | None) -> di
     return {
         "id": a["id"], "created_at": a["created_at"], "included_notes": bool(a["included_notes"]),
         "model_id": a["model_id"],
-        "notice": real_analysis.profile_notice(conn, user_id, a["talk_id"]),
+        "source": real_analysis.source_of(a),
+        "notice": real_analysis.result_notice(conn, user_id, a),
         "items": [{"id": i["id"], "kind": i["kind"], "text": i["text"], "evidence_status": i["evidence_status"],
+                   "check_note": i.get("check_note"),
                    "pages": [e["page_no"] for e in i["evidence"]], "saved": bool(i["saved_to_note"]),
                    "feedback": fb.get(i["id"])} for i in a["items"]],
     }
@@ -213,31 +246,64 @@ def _analysis_view(conn: sqlite3.Connection, user_id: int, a: dict | None) -> di
 def talk_detail(talk_id: int, user_id: int = Depends(current_user), conn: sqlite3.Connection = Depends(db)) -> dict:
     """Slides the user may view, the user's notes, latest analysis, and saved analysis items."""
     t = _talk(conn, user_id, talk_id)
+    live = _expire_jobs(conn)
     gate_reason = material.ai_usable_slides(conn, talk_id)["reason"]
     mats = material.list_materials(conn, user_id, talk_id)
+    shown = _shown_material(conn, user_id, talk_id)
     slides = []
-    if mats:
-        for s in material.list_slides(conn, user_id, mats[0]["id"]):
+    shown_ids: set[int] = set()
+    if shown is not None:
+        for s in material.list_slides(conn, user_id, shown["id"]):
+            shown_ids.add(s["id"])
             slides.append({"id": s["id"], "page_no": s["page_no"], "failed": bool(s["extraction_failed"]),
                            "text": " · ".join(p["text"] for p in s["parts"] if p["tier"] != "T3"),
                            "image_url": f"/api/slides/{s['id']}/image" if _image_file(s.get("image_path")) else None})
     access = "ok" if mats else "no_material" if gate_reason == "no_material" else "denied"
     notes = personal.list_notes(conn, user_id, user_id, talk_id)
-    prep = demo.prepared(conn, talk_id)
-    # 미리 만든 자료 기반 요약 (실제 데모 발표만). AI 처리가 허용되고 열람할 수 있을 때만 보여 준다
-    summary = prep.get("summary") if prep and gate_reason is None and access == "ok" else None
+    # 자료 기반 요약: 지금 보여 주는 자료로 만든 것만 (AI 처리 허용·비공개 아님·같은 파일)
+    summary = _summary_view(conn, user_id, talk_id) if access == "ok" else None
     return {
         "talk": {"id": t["id"], "title": t["title"], "demo_label": t.get("demo_label")},
         "access": access,
         "slides": slides,
-        "notes": {str(n["page_no"]): n["body"] for n in notes if n["slide_id"] is not None},
+        # 보여 주는 자료의 슬라이드 노트만 (다른 자료의 같은 쪽 번호 노트가 섞이지 않게)
+        "notes": {str(n["page_no"]): n["body"] for n in notes if n["slide_id"] in shown_ids},
         "memo": next((n["body"] for n in notes if n["slide_id"] is None), ""),
         "analysis": _analysis_view(conn, user_id, analysis.latest_analysis(conn, user_id, talk_id)),
         "summary": summary,
+        "jobs": {k: jobs.view(jobs.pending(conn, user_id, k, talk_id=talk_id)) for k in ("analysis", "summary")},
+        "live_ai": live,
         "saved_items": [{"id": i["id"], "kind": i["kind"], "text": i["text"], "evidence_status": i["evidence_status"],
                          "pages": [e["page_no"] for e in i["evidence"]]}
                         for i in analysis.saved_items(conn, user_id, talk_id)],
     }
+
+
+def _shown_material(conn: sqlite3.Connection, user_id: int, talk_id: int) -> dict | None:
+    """발표 화면이 보여 줄 자료: 이 사용자의 AI 작업이 쓰는 자료(볼 수 있고 AI 처리 허용), 없으면 볼 수 있는 첫 자료.
+    분석·요약의 근거 쪽 번호가 화면의 슬라이드와 같은 자료를 가리키게 한다."""
+    usable = material.ai_usable_material(conn, talk_id, viewer_id=user_id)["material"]
+    if usable is not None:
+        return usable
+    mats = material.list_materials(conn, user_id, talk_id)
+    return mats[0] if mats else None
+
+
+def _summary_view(conn: sqlite3.Connection, user_id: int, talk_id: int) -> dict | None:
+    """모두가 보는 요약은 비공개가 아닌 AI 허용 자료로만 만든다. 그 자료를 이 사용자가 지금 보고 있을 때만 보여 준다."""
+    src = material.ai_usable_material(conn, talk_id, shared=True)
+    shown = _shown_material(conn, user_id, talk_id)
+    if src["reason"] is not None or shown is None or shown["id"] != src["material"]["id"]:
+        return None
+    stored = stage3.get_summary(conn, talk_id, src["material"])
+    if stored is None and stage3.get_summary(conn, talk_id) is None:  # 한 번도 만들지 않았으면 미리 만든 요약 (데모)
+        prep = demo.prepared(conn, talk_id)
+        stored = prep.get("summary") if prep else None
+    if stored is None:
+        return None
+    return {"note": stored.get("note", ""), "model_id": stored.get("model_id"), "created_at": stored.get("created_at"),
+            "sentences": [{"text": x["text"], "evidence_status": x["evidence_status"], "pages": x.get("pages", [])}
+                          for x in stored.get("sentences", [])]}
 
 
 class NoteIn(BaseModel):
@@ -264,24 +330,45 @@ def save_note(talk_id: int, body: NoteIn, user_id: int = Depends(current_user),
     return {"ok": True}
 
 
-# AI 게이트가 분석을 막은 이유별 안내 (material.ai_usable_slides의 reason)
-GATE_MESSAGES = {
-    "no_material": "근거 자료 없음: 이 발표에는 올라온 자료가 없음",
-    "ai_not_allowed": "근거 자료 없음: 발표자가 이 자료의 AI 처리를 허용하지 않음",
-    "not_ready": "근거 자료 없음: 자료 처리가 아직 끝나지 않음",
-    "no_usable_slides": "근거 자료 없음: 텍스트를 추출한 슬라이드가 없음",
-    None: "근거 자료 없음: 이 발표 자료는 분석에 쓸 수 없음",
-}
+GATE_MESSAGES = material.GATE_MESSAGES  # AI 게이트가 막은 이유별 안내
 
 
 class AnalysisIn(BaseModel):
     include_notes: bool = False
 
 
-@app.post("/api/talks/{talk_id}/analysis")
-def run_analysis(talk_id: int, body: AnalysisIn, user_id: int = Depends(current_user),
+LIVE_OFF = "실시간 AI 작업자가 꺼져 있음: 운영자가 작업자(python -m conflab worker)를 켜야 함"
+NO_PROFILE = "연구 프로필을 먼저 입력해 주세요 (상단 ‘연구 프로필’)"
+
+
+def _ai_ready(conn: sqlite3.Connection, user_id: int, talk_id: int, *, shared: bool = False) -> None:
+    """AI 작업 전 확인: 게이트(AI 처리 허용·처리 완료·쓸 수 있는 슬라이드) + 이 사용자가 볼 수 있는 자료인가.
+    shared(요약처럼 모두가 보는 결과)면 비공개 자료는 쓰지 않는다. 작업자가 보내기 직전에 다시 확인한다."""
+    reason = material.ai_usable_material(conn, talk_id, viewer_id=None if shared else user_id, shared=shared)["reason"]
+    if reason == "not_viewable":
+        raise PermissionDenied(GATE_MESSAGES["not_viewable"])
+    if reason is not None:
+        raise HTTPException(409, GATE_MESSAGES.get(reason, GATE_MESSAGES[None]))
+
+
+@app.post("/api/talks/{talk_id}/analysis", status_code=200)
+def run_analysis(talk_id: int, body: AnalysisIn, response: Response, user_id: int = Depends(current_user),
                  conn: sqlite3.Connection = Depends(db)) -> dict:
+    """작업자가 켜져 있으면 실시간 분석 작업을 줄 세우고 {"job"}을 돌려준다 (202).
+    꺼져 있으면 미리 만든 결과(실제 데모 발표)나 목업 예시(가상 발표)를 바로 저장해 돌려준다."""
     t = _talk(conn, user_id, talk_id)
+    _ai_ready(conn, user_id, talk_id)
+    if jobs.worker_alive(conn):
+        snap = personal.profile_snapshot(personal.get_profile(conn, user_id, user_id))
+        if snap is None:
+            raise HTTPException(422, NO_PROFILE)
+        with conn:  # 요청한 때의 프로필로 분석한다 (기다리는 동안 프로필을 바꿔도)
+            job = jobs.enqueue(conn, user_id, "analysis", talk_id=talk_id,
+                               params={"include_notes": body.include_notes, "profile": snap})
+            log.log_event(conn, user_id, "analysis_requested", {"talk_id": talk_id, "job_id": job["id"],
+                                                                "include_notes": body.include_notes})
+        response.status_code = 202
+        return {"job": jobs.view(job)}
     with conn:
         # 실제 데모 발표는 오프라인 파이프라인 결과, 나머지(가상 발표)는 목업 예시
         analysis_id = real_analysis.run(conn, user_id, t, include_notes=body.include_notes)
@@ -306,6 +393,56 @@ def slide_image(slide_id: int, user_id: int = Depends(current_user), conn: sqlit
     if path is None:
         raise NotFound("image not available")
     return FileResponse(path, media_type="image/png")
+
+
+@app.post("/api/talks/{talk_id}/summary", status_code=200)
+def request_summary(talk_id: int, response: Response, user_id: int = Depends(current_user),
+                    conn: sqlite3.Connection = Depends(db)) -> dict:
+    """요약이 이미 있으면 {"summary"}, 없으면 작업을 줄 세우고 {"job"} (202). 요약은 발표마다 하나다."""
+    _talk(conn, user_id, talk_id)
+    _ai_ready(conn, user_id, talk_id, shared=True)
+    existing = _summary_view(conn, user_id, talk_id)
+    if existing is not None:
+        return {"summary": existing}
+    if not jobs.worker_alive(conn):
+        raise HTTPException(503, LIVE_OFF)
+    with conn:
+        job = jobs.enqueue(conn, user_id, "summary", talk_id=talk_id)
+    response.status_code = 202
+    return {"job": jobs.view(job)}
+
+
+@app.post("/api/conferences/{slug}/recommendations", status_code=202)
+def request_recommendations(slug: str, user_id: int = Depends(current_user),
+                            conn: sqlite3.Connection = Depends(db)) -> dict:
+    conf = conference.get_conference_by_slug(conn, slug)
+    _member(conn, user_id, conf["id"])
+    snap = personal.profile_snapshot(personal.get_profile(conn, user_id, user_id))
+    if snap is None:
+        raise HTTPException(422, NO_PROFILE)
+    if not jobs.worker_alive(conn):
+        raise HTTPException(503, LIVE_OFF)
+    with conn:
+        job = jobs.enqueue(conn, user_id, "recommend", conference_id=conf["id"], params={"profile": snap})
+    return {"job": jobs.view(job)}
+
+
+@app.get("/api/jobs/{job_id}")
+def job_status(job_id: int, user_id: int = Depends(current_user), conn: sqlite3.Connection = Depends(db)) -> dict:
+    """작업 상태. 끝났으면 결과도 함께 (분석 결과·요약·추천)."""
+    _expire_jobs(conn)
+    job = jobs.get_for(conn, user_id, job_id)
+    out = {"job": jobs.view(job)}
+    if job["status"] == "done":
+        if job["kind"] == "analysis" and job["result_id"]:
+            out["analysis"] = _analysis_view(conn, user_id, analysis.get_analysis(conn, user_id, job["result_id"]))
+        elif job["kind"] == "summary":
+            out["summary"] = _summary_view(conn, user_id, job["talk_id"])
+        elif job["kind"] == "recommend":
+            out["recommendations"] = _recommendations_view(
+                conn, user_id, job["conference_id"], personal.get_profile(conn, user_id, user_id),
+                analysis.dismissed_talks(conn, user_id, job["conference_id"]))
+    return out
 
 
 @app.post("/api/analysis-items/{item_id}/save")

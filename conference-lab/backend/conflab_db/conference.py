@@ -130,6 +130,12 @@ def get_talk(conn: sqlite3.Connection, talk_id: int) -> dict:
         (talk_id,), "talk")
 
 
+def list_talks(conn: sqlite3.Connection, conference_id: int) -> list[dict]:
+    """All talks of the conference, every day, in time order."""
+    return _q.many(conn, "SELECT t.* FROM talk t JOIN session s ON s.id = t.session_id JOIN room r ON r.id = s.room_id"
+                         " WHERE r.conference_id = ? ORDER BY t.starts_at, r.code, t.id", (conference_id,))
+
+
 def _common_events(conn: sqlite3.Connection, conference_id: int, date: str) -> list[dict]:
     return _q.many(conn, "SELECT * FROM common_event WHERE conference_id = ? AND substr(starts_at, 1, 10) = ?"
                          " ORDER BY starts_at", (conference_id, date))

@@ -31,6 +31,11 @@ def migrate(conn: sqlite3.Connection) -> int:
         except sqlite3.Error:
             if conn.in_transaction:
                 conn.rollback()
+            # API 서버와 작업자가 동시에 열면 다른 쪽이 먼저 적용했을 수 있다 (같은 트랜잭션에서 버전도 올린다)
+            done = conn.execute("PRAGMA user_version").fetchone()["user_version"]
+            if done >= number:
+                current = done
+                continue
             raise
         current = number
     return current
