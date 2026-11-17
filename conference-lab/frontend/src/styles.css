@@ -310,3 +310,21 @@ code { font: 600 13px ui-monospace, Menlo, monospace; background: var(--surface-
   .admin .btn.small { min-height: 40px; padding: 4px 12px; }
   .sched .card { flex-wrap: wrap; } .sched .acts { width: 100%; justify-content: flex-start; padding-left: 58px; }
 }
+
+/* ---------- 위치 안내 (평면도) ---------- */
+details.loc { padding: 0; }
+details.loc > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; align-items: center; gap: 10px; min-height: 56px; }
+details.loc > summary::-webkit-details-marker { display: none; }
+details.loc > summary > div { flex: 1; min-width: 0; }
+details.loc > summary b { display: block; font-size: 14px; }
+details.loc > summary span { font-size: 12px; color: var(--faint); }
+details.loc > summary .pin { font-size: 18px; color: var(--muted); }
+details.loc > summary .chev { transition: transform .15s; }
+details.loc[open] > summary .chev { transform: rotate(180deg); }
+details.loc > :not(summary) { margin-left: 16px; margin-right: 16px; }
+details.loc > :last-child { margin-bottom: 14px; }
+.loc-txt { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 10px; }
+.floor { max-width: 420px; margin-bottom: 8px; }
+.floor svg { width: 100%; height: auto; display: block; }
+.floor .room { cursor: pointer; outline: none; }
+.floor .room:hover rect:first-child, .floor .room:focus-visible rect:first-child { stroke: var(--accent); }

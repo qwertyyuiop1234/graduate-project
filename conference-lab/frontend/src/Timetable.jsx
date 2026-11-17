@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { hhmm, minutes } from "./api.js";
+import FloorPlan from "./FloorPlan.jsx";
 
 // 실제 공개 발표(demo_label)는 "(가상)" 대신 실제 자료 표시 (AGENTS.md §11)
 export function Speaker({ t }) {
@@ -83,9 +84,9 @@ function Grid({ rooms, commons, base, saved, conflictsOf, setSchedule, focus }) 
       <div className="vt" style={{ "--n": rooms.length, "--hdr": `${HDR}px` }}>
         <div className="vt-head">
           <div />
-          {rooms.map((r, i) => (
+          {rooms.map((r) => (
             <div key={r.id} className="vt-col-h">
-              <b><i className="swatch" style={{ background: roomColor(i) }} />{r.name || `${r.code}호`}</b>
+              <b><i className="swatch" style={{ background: r.color }} />{r.name || `${r.code}호`}</b>
               <span>{r.track || " "}</span>
             </div>
           ))}
@@ -98,12 +99,12 @@ function Grid({ rooms, commons, base, saved, conflictsOf, setSchedule, focus }) 
             </div>
           ))}
           <div className="vt-cols">
-            {rooms.map((r, i) => (
+            {rooms.map((r) => (
               <div key={r.id} className="vt-col">
                 {r.sessions.map((s) => {
                   const top = ax.yOf(minutes(s.starts_at)) - HDR;
                   return (
-                    <div key={s.id} className="vt-sess" style={{ "--c": roomColor(i), top, height: ax.yOf(minutes(s.ends_at)) - top }}>
+                    <div key={s.id} className="vt-sess" style={{ "--c": r.color, top, height: ax.yOf(minutes(s.ends_at)) - top }}>
                       <div className="vt-sess-h" title={`${s.name} 세션`}>{s.name}</div>
                       {s.talks.map((t) => {
                         const st = saved.get(t.id);
@@ -148,9 +149,9 @@ function Agenda({ rooms, commons, base, saved, conflictsOf, setSchedule, focus }
     if (!slots.has(m)) slots.set(m, { talks: [], commons: [] });
     return slots.get(m);
   };
-  rooms.forEach((r, i) => r.sessions.forEach((s) => s.talks.forEach((t) => {
+  rooms.forEach((r) => r.sessions.forEach((s) => s.talks.forEach((t) => {
     if (focus === "mine" && !saved.get(t.id)) return;
-    slot(minutes(t.starts_at)).talks.push({ ...t, room: r, color: roomColor(i), session: s.name });
+    slot(minutes(t.starts_at)).talks.push({ ...t, room: r, color: r.color, session: s.name });
   })));
   commons.forEach((c) => slot(minutes(c.starts_at)).commons.push(c));
   const keys = [...slots.keys()].sort((a, b) => a - b);
@@ -188,19 +189,31 @@ export default function Timetable({ conf, saved, conflictsOf, setSchedule, base 
   const phone = window.matchMedia("(max-width: 720px)").matches;
   const [view, setView] = useState(phone ? "list" : "grid");
   const [focus, setFocus] = useState("all");
+  const [room, setRoom] = useState(null); // 평면도에서 고른 호실 코드 (null = 전체)
   const empty = tt.rooms.every((r) => r.sessions.length === 0) && tt.common_events.length === 0;
-  const props = { rooms: tt.rooms.filter((r) => r.sessions.length), commons: tt.common_events, base, saved, conflictsOf, setSchedule, focus };
+  // 호실 색은 전체 목록 순서로 정한다 (걸러도 색이 바뀌지 않게)
+  const shown = tt.rooms.map((r, i) => ({ ...r, color: roomColor(i) }))
+    .filter((r) => r.sessions.length && (!room || r.code === room));
+  const props = { rooms: shown, commons: tt.common_events, base, saved, conflictsOf, setSchedule, focus };
   return (
     <main>
       <div className="page-h">
         <div><h1>시간표</h1><p>{conf.conference.start_date} · 현지 시간</p></div>
       </div>
+      {tt.rooms.length > 0 && (
+        <FloorPlan conf={conf.conference} rooms={tt.rooms} commons={tt.common_events} picked={room} onPick={setRoom} />
+      )}
       {empty ? <div className="info">아직 등록된 일정이 없음.</div> : (
         <section className="card">
           <div className="tt-tools">
             {[["all", "전체"], ["mine", `★ 내 일정 ${saved.size}`]].map(([k, label]) => (
               <button key={k} className={`chip ${focus === k ? "on" : ""}`} onClick={() => setFocus(k)}>{label}</button>
             ))}
+            {room && (
+              <button className="chip on" onClick={() => setRoom(null)} aria-label="호실 선택 해제">
+                {tt.rooms.find((r) => r.code === room)?.name || `${room}호`}만 보기 ✕
+              </button>
+            )}
             <span className="grow" />
             <div className="seg">
               {[["list", "목록"], ["grid", "그리드"]].map(([k, label]) => (
