@@ -49,8 +49,12 @@ with sync_playwright() as p:
     page.wait_for_selector("a.talk")
     body = page.inner_text("main")
     check("CacheSlide" in body and "실제 공개 발표자료" in body, "timetable shows real talk with label")
-    check("(가상)" in body, "fictional talks still marked (가상)")
+    # 새 그리드 시간표는 발표 칸에 발표자를 넣지 않는다: 머리글이 학회 전체를 가상으로 표시하고, 목록 보기는 발표마다 표시한다
+    check("가상 데이터" in page.inner_text("header") and "(가상)" in page.inner_text("header"), "header marks fictional data")
     page.screenshot(path=f"{SHOTS}/r1_timetable.png")
+    page.click("button:has-text('목록')")
+    check("(가상)" in page.inner_text("main"), "fictional talks still marked (가상) in list view")
+    page.click("button:has-text('그리드')")
     real = page.locator("a.talk.realtalk").first
     real.locator("button.star").click()
     page.wait_for_selector(".toast")
