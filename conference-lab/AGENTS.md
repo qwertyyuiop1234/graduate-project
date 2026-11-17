@@ -177,6 +177,7 @@ conference-lab/
   - 실제 공개 발표 데모 1건: prototype에서 `make demo` → `uv run python -m conflab_api.real_demo data.nosync/conflab.db data.nosync/real_demo_pack.json` (105호 "실제 자료 데모", 화면에 "실제 공개 발표자료 · 실제 파이프라인 결과")
 - 웹 (React, `frontend/`): `npm install` → `npm run dev` (http://localhost:5173/app/, API는 :8000 프록시) / `npm run build` → FastAPI가 `/app/`에서 제공. 자세한 내용은 `frontend/README.md`
   - 참가자 화면만 있다. 주최자·호스트 화면(학회 구조·자료 업로드)은 2단계에 만든다.
+- 웹 실시간 AI (분석·요약·추천, 2026-11-17): API는 작업을 줄 세우고(`ai_job`), prototype의 작업자가 처리한다. `cd prototype && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab worker` (`GEMINI_API_KEY` 필요, API와 같은 DB 파일). 작업자가 꺼져 있으면 분석은 미리 만든 결과·예시, 요약·추천은 503. 자세한 내용은 `backend/README.md`, `prototype/README.md`
 - 린트/포맷: `TBD`
 
 ---
@@ -260,6 +261,7 @@ conference-lab/
   - 다른 사람의 연구 프로필·노트는 `docs/profile-consent.md`의 동의 1번을 받은 것만 보낸다.
   - 프로필 원문은 `eval/profiles/`에 두고 커밋하지 않는다.
   - 유료 구간으로 바꾸면 그 날짜를 `docs/profile-consent.md`에 기록한다.
+  - 웹 사용자의 연구 프로필은 그 사용자가 분석·추천을 누를 때, 그 요청에만 보낸다. 노트는 그 분석에 포함하기로 고른 경우에만 보낸다. 버튼 옆에 무엇을 Google Gemini API로 보내는지 적는다. 요약에는 프로필·노트를 보내지 않는다.
 - UI 문구는 한국어 기본. "AI 제안 · 연구자 검토 필요", "근거 부족", "자료만 저장" 등 기획서 용어를 그대로 쓴다.
 - 반응형: 현장에서 휴대폰으로 쓰는 것이 기본 시나리오다. 모바일 폭에서 먼저 확인한다.
 - 이미 기존 학회 앱에 있는 기능(일정, 노트, 자료 열람)은 단순하게 만든다. 공수는 핵심 기능에 쓴다.
