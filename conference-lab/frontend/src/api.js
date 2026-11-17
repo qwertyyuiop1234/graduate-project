@@ -101,6 +101,21 @@ export async function flushPending(userId) {
   return { saved, stale };
 }
 
+// 실시간 AI 작업(분석·요약·추천)이 끝날 때까지 상태를 확인한다. 서버가 작업을 줄 세우고, 작업자가 처리한다.
+// onStep: 진행 단계 문구. cancelled(): true면 그만 본다 (화면을 떠난 경우). 실패하면 작업자가 남긴 이유로 오류.
+export async function waitJob(jobId, { onStep, cancelled, every = 1500, limit = 6 * 60 * 1000 } = {}) {
+  const t0 = Date.now();
+  for (;;) {
+    if (cancelled?.()) return null;
+    const r = await api("GET", `/api/jobs/${jobId}`);
+    if (r.job.status === "done") return r;
+    if (r.job.status === "failed") throw new ApiError("job", r.job.error || "AI 작업 실패");
+    onStep?.(r.job.step || "대기 중");
+    if (Date.now() - t0 > limit) throw new ApiError("timeout", "AI 작업이 오래 걸림 · 잠시 뒤 새로고침해 확인해 주세요");
+    await new Promise((res) => window.setTimeout(res, every));
+  }
+}
+
 export const hhmm = (ts) => (ts || "").slice(11, 16);
 export const day = (ts) => (ts || "").slice(0, 10);
 export const minutes = (ts) => {

@@ -1115,7 +1115,15 @@ function Talk(id) {
         const withNotes = !!ui.incNotes[id];
         ui.run[id] = 'loading'; Talk(id);
         try {
-          const [a] = await Promise.all([API('POST', `/api/talks/${t.dbId}/analysis`, { include_notes: withNotes }), new Promise(r => setTimeout(r, 900))]);
+          let [a] = await Promise.all([API('POST', `/api/talks/${t.dbId}/analysis`, { include_notes: withNotes }), new Promise(r => setTimeout(r, 900))]);
+          // 실시간 작업자가 켜져 있으면 작업이 줄 서고({job}), 끝날 때까지 기다린다 (backend README "실시간 AI")
+          for (const t0 = Date.now(); a.job;) {
+            await new Promise(r => setTimeout(r, 1500));
+            const j = await API('GET', `/api/jobs/${a.job.id}`);
+            if (j.job.status === 'failed') throw new Error(j.job.error || 'AI 작업 실패');
+            if (j.job.status === 'done') a = j.analysis;
+            else if (Date.now() - t0 > 360000) throw new Error('AI 작업이 오래 걸림 · 잠시 뒤 새로고침');
+          }
           t.result = toResult(a); ui.run[id] = undefined;
         } catch (e) { toast(`분석 실패 · ${e.message}`); ui.run[id] = null; }
         ui.incNotes[id] = false;

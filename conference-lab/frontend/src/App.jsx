@@ -116,7 +116,8 @@ export default function App() {
   }
   if (me === null) return <Login onDone={load} />;
 
-  const ctx = { me, conf, talks, saved, otherDays, conflictsOf, setSchedule, notify, profile: mine?.profile };
+  const ctx = { me, conf, talks, saved, otherDays, conflictsOf, setSchedule, notify, profile: mine?.profile, mine, refreshMine,
+    openProfile: () => setShowProfile(true) };
   return (
     <div className="app">
       <header className="top">
