@@ -61,7 +61,16 @@ cd "$HOME/Library/Mobile Documents/com~apple~CloudDocs/computer_science/3/2/졸�
 
 # 3) 새 화면 :5174 (이 worktree, 새 터미널)
 cd ~/dev/conflab-ui-v4/conference-lab/frontend && CONFLAB_API=http://127.0.0.1:8000 npm run dev -- --port 5174
+
+# 4) 실시간 AI 작업자 (Gemini, 새 터미널, GEMINI_API_KEY 필요). 이 worktree에는 prototype 가상환경이 없어서 원래 폴더의 것을 쓰고,
+#    --db로 1)의 API와 같은 DB를 가리킨다 (작업자 코드는 두 브랜치가 같음)
+cd "$HOME/Library/Mobile Documents/com~apple~CloudDocs/computer_science/3/2/졸프/conference-lab/prototype" && \
+  UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab worker --db ~/dev/conflab-ui-v4/conference-lab/backend/data.nosync/conflab.db
 ```
+
+- 4)가 없으면 분석·요약·추천은 '실시간 … 꺼짐 · 외부로 보내지 않음'으로 미리 만든 결과·예시만 보여 준다. 작업자는 모델(bge-m3·리랭커·MiniCheck)을 올리느라 처음 1분쯤 걸린다.
+- 2026-11-18 실제 Gemini(`gemini-3.8-flash`)로 확인: 분석 1–2분, 요약 약 20초, 추천 2–5분 (처음 실행은 임베딩 캐시를 만들어 더 느림).
+  MiniCheck는 영어 판정기라 한국어 가상 자료의 사실은 '근거 부족 · 한국어 자료라 의미 검사 못 함'으로, 영어 실제 공개 발표(105호)는 '인용 확인됨'으로 나온다.
 
 - 예전: http://localhost:5173/app/ · 새: http://localhost:5174/app/ (가상 계정 `attendee@example.com` / `seed-password`)
 - 실제 공개 발표의 슬라이드 그림은 원래 폴더의 `prototype/data.nosync/extracted`에만 있어서 `CONFLAB_IMAGE_ROOT`로 가리킨다 (없으면 추출 텍스트로 대신 보임).
