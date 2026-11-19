@@ -82,6 +82,19 @@ def pending(conn: sqlite3.Connection, user_id: int, kind: str, *, talk_id: int |
                   (user_id, kind, talk_id, conference_id))
 
 
+def pending_talk_jobs(conn: sqlite3.Connection, user_id: int, kind: str, conference_id: int) -> list[dict]:
+    """이 학회 발표들에 걸린 이 사용자의 기다리는·도는 작업 (발표마다 가장 최근 것 하나). 내 일정·내 연구 화면용."""
+    return _q.many(
+        conn,
+        "SELECT j.* FROM ai_job j JOIN talk t ON t.id = j.talk_id JOIN session s ON s.id = t.session_id"
+        " JOIN room r ON r.id = s.room_id"
+        " WHERE j.user_id = ? AND j.kind = ? AND r.conference_id = ? AND j.status IN ('queued', 'running')"
+        " AND j.id = (SELECT max(j2.id) FROM ai_job j2 WHERE j2.user_id = j.user_id AND j2.kind = j.kind"
+        "             AND j2.talk_id = j.talk_id AND j2.status IN ('queued', 'running'))"
+        " ORDER BY t.starts_at, r.code, t.id",
+        (user_id, kind, conference_id))
+
+
 _ORPHAN = ("status = 'running' AND (coalesce(worker, '') NOT IN (SELECT name FROM worker_heartbeat"
            "   WHERE seen_at >= strftime('%Y-%m-%dT%H:%M:%S', 'now', ?))"
            " OR started_at < strftime('%Y-%m-%dT%H:%M:%S', 'now', ?))")

@@ -98,7 +98,7 @@ cd ../prototype && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab 
 
 | 요청 | 작업자 켜짐 | 작업자 꺼짐 |
 |---|---|---|
-| `POST /api/talks/{id}/analysis` | 202 `{"job"}` → 지금 프로필로 실시간 분석 | 200 미리 만든 결과(실제 데모 발표) 또는 목업 예시(가상 발표) |
+| `POST /api/talks/{id}/analysis` | 202 `{"job"}` → 지금 프로필로 실시간 분석. 단 `{"live": false}`면 꺼짐과 같게 처리 | 200 미리 만든 결과(실제 데모 발표) 또는 목업 예시(가상 발표) |
 | `POST /api/talks/{id}/summary` | 요약이 있으면 200 `{"summary"}`, 없으면 202 `{"job"}` | 요약이 있으면 200, 없으면 503 |
 | `POST /api/conferences/{slug}/recommendations` | 202 `{"job"}` | 503 |
 | `GET /api/jobs/{id}` | 상태·진행 단계, 끝나면 결과(`analysis` / `summary` / `recommendations`) | |
@@ -115,6 +115,9 @@ cd ../prototype && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab 
 - 분석 결과에는 만든 때의 프로필(`analysis.profile`)이 남는다. 지금 프로필과 다르면 결과 맨 위에 안내한다. 추천도 같다 (`recommendation_run.profile` → `stale`).
 - 사실마다 검증 결과 한 줄(`analysis_item.check_note`, 예: "한국어 자료라 의미 검사를 아직 하지 못함")을 보여 준다.
 - `/api/conferences/{slug}/mine`에 `recommendations`, `jobs.recommend`, `live_ai`가, `/api/talks/{id}`에 `jobs`, `live_ai`가 들어 있다 (새로고침해도 진행 중인 작업을 이어서 보여 준다).
+- 분석 요청의 `live`는 화면이 누를 때 보여 준 방식이다. `false`('실시간 분석 꺼짐 · 외부로 보내지 않음'을 보고 누름)면 그 사이 작업자가 켜졌어도 작업을 줄 세우지 않고 미리 만든 결과·예시를 준다 (보낸다고 알리지 않은 것을 보내지 않게).
+- 분석 항목(`/api/talks/{id}`의 `analysis.items` · `saved_items`, `/api/conferences/{slug}/research`의 `saved_items`)은 쪽 번호(`pages`)와 함께 인용 원문(`evidence: [{page_no, quote}]`)을 보낸다. 화면이 사실 아래 인용을 보여 주고 근거 슬라이드에서 그 구절을 강조한다.
+- `POST /api/recommendations/{id}/dismiss`는 `{"expect_user_id"}`를 받는다. 화면은 되돌리기 시간이 지난 뒤 보내므로, 그 사이 다른 계정으로 바뀌었으면 409로 거부한다 (다른 사람 계정에 '관심 없음'이 남지 않게).
 
 ## 사용법
 

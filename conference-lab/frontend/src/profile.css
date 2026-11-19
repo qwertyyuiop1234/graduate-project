@@ -1,0 +1,40 @@
+/* 연구 프로필 입력 (ProfileDialog.jsx의 ProfileForm, ProfileSetup.jsx). 클래스 접두사 pf-. 색·크기는 테마 토큰만 쓴다. */
+.pf-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pf-form p { margin: 0; }
+
+/* 관심 키워드: 칩 + 입력 칸을 한 상자에 (§3.1 칩 입력) */
+.pf-kw { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* 이름표는 Astryx 입력 칸 이름표와 같은 모양 (15/500) */
+.pf-kw-l { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--v4-ink-2); }
+/* 위 두 칸(Astryx TextInput)과 같은 높이 44 · 같은 글자 시작 위치(안쪽 8px)로 맞춘다. 칩이 생기면 줄을 바꿔 늘어난다 */
+.pf-kwbox { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 3px 8px; border-radius: var(--v4-r-btn);
+  border: 1px solid var(--v4-line-strong); background: var(--v4-surface); cursor: text; min-width: 0; }
+.pf-kwbox:focus-within { outline: 2px solid var(--v4-accent); outline-offset: 2px; }
+/* 칩의 빼기 버튼(Token 안 [data-astryx-token-remove]): 28px로 키우고 눌리는 자리를 44px까지 넓힌다. 칩 사이 8px 안에서만 */
+.pf-kwbox { column-gap: 8px; }
+.pf-kwbox [data-astryx-token-remove] { position: relative; width: 28px; height: 28px; margin: -4px -6px -4px 0; border-radius: 50%; }
+.pf-kwbox [data-astryx-token-remove]::after { content: ""; position: absolute; inset: -8px; }
+.pf-kwin { flex: 1 1 140px; min-width: 0; min-height: 36px; border: 0; padding: 0; background: transparent; color: var(--v4-ink);
+  font: inherit; font-size: 15px; line-height: 22px; }
+.pf-kwin:focus, .pf-kwin:focus-visible { outline: none; }
+.pf-kwin::placeholder { color: var(--v4-ink-3); opacity: 1; }
+
+.pf-privacy { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--v4-ink-2); }
+.pf-err { display: flex; gap: 6px; align-items: center; padding: 10px 12px; border-radius: var(--v4-r-btn); background: var(--v4-conflict-bg);
+  color: var(--v4-conflict); font-size: 13px; line-height: 18px; font-weight: 700; }
+.pf-later { display: flex; justify-content: flex-start; margin: -6px 0 0 -12px; }
+
+/* 시트 안 여백: 시트 본문이 이미 좌우 16을 준다 */
+.pf-sheet .pf-form { padding-top: 4px; }
+
+/* 처음 1회 프로필 입력 화면 (ProfileSetup) */
+.pf-page { display: flex; justify-content: center; }
+.pf-card { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 14px; }
+.pf-card h1 { margin: 0; }
+.pf-card h1:focus { outline: none; }
+.pf-card p { margin: 0; }
+.pf-eyebrow { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--v4-ink-2); }
+@media (min-width: 900px) {
+  .pf-eyebrow { display: none; } /* 데스크톱은 머리줄에 학회 이름이 있다 */
+  .pf-card { margin-top: 48px; padding: 32px; border-radius: var(--v4-r-card); background: var(--v4-surface); border: 1px solid var(--v4-line); }
+}

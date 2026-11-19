@@ -9,6 +9,7 @@ Every permission check happens here or in conflab_db, never only in the screen (
 import os
 import secrets
 import sqlite3
+import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -154,6 +155,35 @@ def my_state(slug: str, user_id: int = Depends(current_user), conn: sqlite3.Conn
     }
 
 
+@app.get("/api/conferences/{slug}/research")
+def my_research(slug: str, user_id: int = Depends(current_user), conn: sqlite3.Connection = Depends(db)) -> dict:
+    """내 연구·내 일정 화면용, 이 사용자 것만 (읽기 전용): 저장한 분석 항목, 노트 개수, 발표마다 최근 분석 개수, 진행 중 분석.
+    노트 본문·프로필은 주지 않는다. 다른 사람의 결과·노트는 user_id 조건으로 처음부터 빠진다 (AGENTS.md §4.3)."""
+    conf = conference.get_conference_by_slug(conn, slug)
+    _member(conn, user_id, conf["id"])
+    out = {
+        "saved_items": [{"id": i["id"], "talk_id": i["talk_id"], "kind": i["kind"], "text": i["text"],
+                         "evidence_status": i["evidence_status"], "check_note": i.get("check_note"),
+                         "pages": [e["page_no"] for e in i["evidence"]], "evidence": _evidence(i),
+                         "analysis_id": i["analysis_id"],
+                         "created_at": i["analysis_created_at"]}
+                        for i in analysis.saved_items_in_conference(conn, user_id, conf["id"])],
+        "notes": personal.note_counts(conn, user_id, user_id, conf["id"]),
+        "analyses": [{"id": a["id"], "talk_id": a["talk_id"], "created_at": a["created_at"],
+                      "source": real_analysis.source_of(a),
+                      "facts": a["facts"], "verified": a["verified"], "insufficient": a["insufficient"],
+                      "suggestions": a["suggestions"]}
+                     for a in analysis.latest_counts_in_conference(conn, user_id, conf["id"])],
+        "jobs": [jobs.view(j) for j in jobs.pending_talk_jobs(conn, user_id, "analysis", conf["id"])],
+    }
+    # 위 목록에 나온 발표의 공개 정보 (시간표는 첫날만 불러오므로 다른 날 발표의 제목도 보여 줄 수 있게)
+    ids = {x["talk_id"] for key in ("saved_items", "notes", "analyses", "jobs") for x in out[key]}
+    out["talks"] = {str(t["id"]): {"id": t["id"], "title": t["title"], "demo_label": t.get("demo_label"),
+                                   "starts_at": t["starts_at"], "ends_at": t["ends_at"], "room": t["room_code"]}
+                    for t in (conference.get_talk(conn, i) for i in sorted(ids))}
+    return out
+
+
 def _expire_jobs(conn: sqlite3.Connection) -> bool:
     """작업자가 없으면 기다리는 작업을 실패로 정리한다 (화면이 끝나지 않을 작업을 기다리지 않게). 작업자가 살아 있는지 돌려준다."""
     alive = jobs.worker_alive(conn)
@@ -213,8 +243,16 @@ def remove_schedule(talk_id: int, user_id: int = Depends(current_user), conn: sq
     return {"ok": True}
 
 
+class DismissIn(BaseModel):
+    # 화면이 알고 있는 사용자. '관심 없음'은 되돌리기 시간이 지난 뒤 보내므로, 그 사이 계정이 바뀌었으면 기록하지 않는다
+    expect_user_id: int | None = None
+
+
 @app.post("/api/recommendations/{talk_id}/dismiss")
-def dismiss(talk_id: int, user_id: int = Depends(current_user), conn: sqlite3.Connection = Depends(db)) -> dict:
+def dismiss(talk_id: int, body: DismissIn | None = None, user_id: int = Depends(current_user),
+            conn: sqlite3.Connection = Depends(db)) -> dict:
+    if body is not None and body.expect_user_id is not None and body.expect_user_id != user_id:
+        raise HTTPException(409, "다른 계정으로 로그인되어 있음: 이 '관심 없음'을 기록하지 않음")
     _talk(conn, user_id, talk_id)
     with conn:
         analysis.add_feedback(conn, user_id, "irrelevant", recommended_talk_id=talk_id)
@@ -223,12 +261,23 @@ def dismiss(talk_id: int, user_id: int = Depends(current_user), conn: sqlite3.Co
 
 # ---------------------------------------------------------------- talk detail
 
+def _nfc(p: Path) -> Path:
+    return Path(unicodedata.normalize("NFC", str(p)))
+
+
 def _image_file(image_path: str | None) -> Path | None:
-    """IMAGE_ROOT 아래에 실제로 있는 이미지 파일만 (다른 컴퓨터에서 만든 경로·밖의 경로는 None)."""
+    """IMAGE_ROOT 아래에 실제로 있는 이미지 파일만 (다른 컴퓨터에서 만든 경로·밖의 경로는 None).
+    macOS는 한글 경로를 NFD로 돌려주기도 하므로(묶음의 image_path) 손으로 적은 CONFLAB_IMAGE_ROOT(NFC)와 정규화해 비교한다."""
     if not image_path:
         return None
     path = Path(image_path).resolve()
-    return path if IMAGE_ROOT in path.parents and path.is_file() else None
+    return path if _nfc(IMAGE_ROOT) in _nfc(path).parents and path.is_file() else None
+
+
+def _evidence(item: dict) -> list[dict]:
+    """항목의 근거: 쪽 번호와 인용 원문. 화면이 사실 아래에 인용을 보여 주고 근거 슬라이드에서 그 구절을 강조한다 (D18·D22).
+    'pages'(쪽 번호만)도 같이 보낸다 (예전 화면용)."""
+    return [{"page_no": e["page_no"], "quote": e.get("quote") or None} for e in item["evidence"]]
 
 
 def _analysis_view(conn: sqlite3.Connection, user_id: int, a: dict | None) -> dict | None:
@@ -242,7 +291,8 @@ def _analysis_view(conn: sqlite3.Connection, user_id: int, a: dict | None) -> di
         "notice": real_analysis.result_notice(conn, user_id, a),
         "items": [{"id": i["id"], "kind": i["kind"], "text": i["text"], "evidence_status": i["evidence_status"],
                    "check_note": i.get("check_note"),
-                   "pages": [e["page_no"] for e in i["evidence"]], "saved": bool(i["saved_to_note"]),
+                   "pages": [e["page_no"] for e in i["evidence"]], "evidence": _evidence(i),
+                   "saved": bool(i["saved_to_note"]),
                    "feedback": fb.get(i["id"])} for i in a["items"]],
     }
 
@@ -279,7 +329,7 @@ def talk_detail(talk_id: int, user_id: int = Depends(current_user), conn: sqlite
         "jobs": {k: jobs.view(jobs.pending(conn, user_id, k, talk_id=talk_id)) for k in ("analysis", "summary")},
         "live_ai": live,
         "saved_items": [{"id": i["id"], "kind": i["kind"], "text": i["text"], "evidence_status": i["evidence_status"],
-                         "pages": [e["page_no"] for e in i["evidence"]]}
+                         "pages": [e["page_no"] for e in i["evidence"]], "evidence": _evidence(i)}
                         for i in analysis.saved_items(conn, user_id, talk_id)],
     }
 
@@ -340,6 +390,9 @@ GATE_MESSAGES = material.GATE_MESSAGES  # AI 게이트가 막은 이유별 안�
 
 class AnalysisIn(BaseModel):
     include_notes: bool = False
+    # 화면이 누를 때 보여 준 방식. False = '실시간 분석 꺼짐 · 외부로 보내지 않음'을 보고 누름:
+    # 그 사이 작업자가 켜졌어도 실시간 작업을 줄 세우지 않는다 (보낸다고 알리지 않은 것을 보내지 않게, AGENTS.md §11)
+    live: bool | None = None
 
 
 LIVE_OFF = "실시간 AI 작업자가 꺼져 있음: 운영자가 작업자(python -m conflab worker)를 켜야 함"
@@ -360,10 +413,11 @@ def _ai_ready(conn: sqlite3.Connection, user_id: int, talk_id: int, *, shared: b
 def run_analysis(talk_id: int, body: AnalysisIn, response: Response, user_id: int = Depends(current_user),
                  conn: sqlite3.Connection = Depends(db)) -> dict:
     """작업자가 켜져 있으면 실시간 분석 작업을 줄 세우고 {"job"}을 돌려준다 (202).
-    꺼져 있으면 미리 만든 결과(실제 데모 발표)나 목업 예시(가상 발표)를 바로 저장해 돌려준다."""
+    꺼져 있거나 화면이 꺼짐 상태로 요청했으면(live=False) 미리 만든 결과(실제 데모 발표)나 목업 예시(가상 발표)를
+    바로 저장해 돌려준다. 이때는 아무것도 외부로 보내지 않는다."""
     t = _talk(conn, user_id, talk_id)
     _ai_ready(conn, user_id, talk_id)
-    if jobs.worker_alive(conn):
+    if body.live is not False and jobs.worker_alive(conn):
         snap = personal.profile_snapshot(personal.get_profile(conn, user_id, user_id))
         if snap is None:
             raise HTTPException(422, NO_PROFILE)

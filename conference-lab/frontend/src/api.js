@@ -21,13 +21,17 @@ export async function api(method, path, body) {
   if (!res.ok) {
     // 세션이 끊기면(서버 재시작·만료) 어느 화면에서든 로그인으로 돌아가게 알린다. 로그인 요청 자체의 401은 제외
     if (res.status === 401 && path !== "/api/login") window.dispatchEvent(new Event("conflab:401"));
-    let msg = res.statusText;
+    let detail = null;
     try {
-      msg = (await res.json()).detail || msg;
+      detail = (await res.json()).detail;
     } catch {
       /* 본문 없음 */
     }
-    throw new ApiError(res.status, typeof msg === "string" ? msg : JSON.stringify(msg));
+    // 5xx는 내부 문구 대신 정해진 말로, 형식 오류(목록·객체)는 입력을 다시 보게 한다
+    const msg = res.status >= 500 ? "서버 오류 · 잠시 뒤 다시 시도"
+      : typeof detail === "string" && detail ? detail
+        : detail ? "입력값 확인 필요" : res.statusText || `오류 ${res.status}`;
+    throw new ApiError(res.status, msg);
   }
   return res.json();
 }
@@ -117,9 +121,5 @@ export async function waitJob(jobId, { onStep, cancelled, every = 1500, limit = 
   }
 }
 
+// 관리 화면(admin/)이 쓰는 'HH:MM' (DB 시각 문자열에서 그대로 자름). 참가자 화면은 now.js의 시각 도우미를 쓴다
 export const hhmm = (ts) => (ts || "").slice(11, 16);
-export const day = (ts) => (ts || "").slice(0, 10);
-export const minutes = (ts) => {
-  const [h, m] = hhmm(ts).split(":").map(Number);
-  return h * 60 + m;
-};

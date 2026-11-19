@@ -1,0 +1,231 @@
+/* 시간표 (v4 명세 §3.3). 클래스 접두사 tt-. 색·크기는 --v4-* · Astryx 토큰만 쓴다.
+   - 휴대폰(.tt-page--phone): 머리줄 48 아래 고정 막대 92(날짜 줄 46 + 거르기 줄 44) → 시간대 머리 40도 고정.
+   - 데스크톱(.tt-page--desk): 머리줄 56 아래 격자 열 머리(약 62)가 고정. 목록 보기는 시간대 머리가 56에 고정.
+   - 고정 막대가 포커스를 가리지 않게 하는 여백은 html scroll-padding이 아니라 목록 안 요소의 scroll-margin으로 준다
+     (앱 전체 규칙, index.css). 고정 막대(.tt-bar)와 추천 패널은 .v4-sticky라 여백 0.
+   - 지난 발표·거르기에서 빠진 칸은 글자색만 ink-3 (opacity 안 씀). 2px 파랑 고리는 포커스만 뜻함. */
+
+/* 휴대폰: 머리줄 48 + 막대 92 + 시간대 머리 40 = 180 위, 하단 탭 60 아래를 비켜서 보인다 */
+.tt-page--phone .tt-list :is(a, button, [tabindex]), .tt-page--phone .tt-rectop :is(a, button, [tabindex]) {
+  scroll-margin-top: 188px; scroll-margin-bottom: calc(var(--v4-bottom-nav) + 12px);
+}
+/* 제목 링크는 줄 전체(위 여백 12 · 아래 메타·이유 줄)에 포커스 고리가 그려지므로 더 띄운다 */
+.tt-page--phone .tt-list .tt-ttl { scroll-margin-top: 196px; scroll-margin-bottom: calc(var(--v4-bottom-nav) + 96px); }
+/* 데스크톱: 머리줄 56 + 격자 열 머리 약 62 (목록 보기는 56 + 시간대 머리 40) */
+.tt-page--desk .tt-grid :is(a, button), .tt-page--desk .tt-dlist :is(a, button, [tabindex]) { scroll-margin-top: 128px; }
+
+/* ---------------------------------------------------------------- 휴대폰 고정 막대 */
+.tt-bar {
+  position: sticky; top: var(--v4-appbar); z-index: 35; display: flex; flex-direction: column; height: 92px;
+  margin: -12px calc(-1 * var(--v4-gutter)) 0; padding: 2px var(--v4-gutter) 0; background: var(--v4-surface); box-shadow: var(--v4-sh-sticky);
+}
+.tt-r1 { display: flex; align-items: center; gap: 8px; height: 46px; min-width: 0; }
+.tt-r1 > :first-child { flex: 0 1 auto; min-width: 0; }
+.tt-day1 { padding: 0 4px; }
+
+/* ⓘ 표시 설명: 좁으면 글자를 줄이고 아이콘은 남긴다 (보이는 높이 36, 누르는 영역 44) */
+.tt-lgwrap { flex: 0 1 auto; min-width: 44px; margin-left: auto; display: flex; }
+.tt-lgwrap > * { min-width: 0; max-width: 100%; } /* Popover가 감싼 칸도 줄어들게 (글자를 크게 키워도 오른쪽으로 넘치지 않게) */
+.tt-lgbtn {
+  position: relative; display: inline-flex; align-items: center; gap: 4px; height: 36px; min-width: 44px; max-width: 100%; padding: 0 12px;
+  border: 0; border-radius: 999px; background: var(--v4-surface); box-shadow: inset 0 0 0 1px var(--v4-line-strong); color: var(--v4-accent);
+  font: inherit; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.tt-lgbtn::after { content: ""; position: absolute; inset: -4px 0; }
+.tt-lgbtn-t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (max-width: 359px) { .tt-lgbtn { padding: 0 10px; } }
+
+/* 표시 설명 팝오버 내용 */
+.tt-lg { padding: 4px 4px 14px 14px; }
+.tt-lg-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tt-lg-h h2 { margin: 0; }
+.tt-lg-list { list-style: none; margin: 0; padding: 0 10px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.tt-lg-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 13px; line-height: 18px; color: var(--v4-ink-2); }
+.tt-lg-k { color: var(--v4-ink); font-weight: 700; }
+
+/* ---------------------------------------------------------------- 거르기 칩 (전체 · ★ 내 일정 n · 추천 n · 호실 ▾) */
+.tt-filters { position: relative; display: flex; align-items: center; min-width: 0; }
+.tt-filters--scroll { height: 44px; }
+.tt-chips { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; }
+/* 휴대폰: 줄바꿈 없이 가로로 밀리는 띠. 넘친 쪽 가장자리를 흐리게 (메뉴는 Astryx 층에 떠서 띠에 잘리지 않음) */
+.tt-filters--scroll .tt-chips {
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; max-width: calc(100% + 8px); margin: 0 -4px; padding: 4px;
+}
+.tt-filters--scroll .tt-chips::-webkit-scrollbar { display: none; }
+.tt-chips.is-fade-r { -webkit-mask-image: linear-gradient(90deg, black calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, black calc(100% - 32px), transparent); }
+.tt-chips.is-fade-l { -webkit-mask-image: linear-gradient(90deg, transparent, black 32px); mask-image: linear-gradient(90deg, transparent, black 32px); }
+.tt-chips.is-fade-l.is-fade-r {
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 32px, black calc(100% - 32px), transparent);
+  mask-image: linear-gradient(90deg, transparent, black 32px, black calc(100% - 32px), transparent);
+}
+/* 칩 모양 (Astryx ToggleButton · Button에 이 화면 클래스만 얹음): 보이는 높이 36 알약, 누르는 영역은 위아래 4px씩 늘려 44.
+   켜짐 = 파랑 채움 + 흰 글자 + 굵게 (색과 굵기 두 가지로 구분). 호실을 고르면 파랑 연한 바탕 + 파랑 글자 + 굵게 */
+.tt-chips .tt-chip {
+  position: relative; flex: none; height: 36px; min-height: 36px; padding: 0 12px; border-radius: 999px;
+  background: var(--v4-surface); color: var(--v4-ink); box-shadow: inset 0 0 0 1px var(--v4-line-strong);
+  font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap;
+}
+.tt-chips .tt-chip::after { content: ""; position: absolute; inset: -4px 0; }
+.tt-chips .tt-chip .v4-ic { color: inherit; }
+.tt-chips .tt-chip[aria-pressed="true"] { background: var(--v4-accent); color: var(--v4-on-accent); font-weight: 700; box-shadow: none; }
+.tt-chips .tt-roomchip.is-on { background: var(--v4-accent-bg); color: var(--v4-accent); font-weight: 700; }
+
+/* ---------------------------------------------------------------- 목록: 지난 시간 접기 · 시간대 · 발표 줄 · 공통 일정 */
+.tt-list { padding-top: 4px; }
+.tt-fold {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 48px; margin: 8px 0;
+  padding: 0 12px 0 16px; border: 1px solid var(--v4-line-strong); border-radius: var(--v4-r-card); background: var(--v4-surface);
+  color: var(--v4-accent); font: inherit; font-size: 13px; line-height: 18px; font-weight: 700; text-align: left; cursor: pointer;
+}
+
+.tt-slot { margin-top: 2px; }
+.tt-slot-h {
+  position: sticky; top: calc(var(--v4-appbar) + 92px); z-index: 30; display: flex; align-items: center; gap: 8px; height: 40px; margin: 0;
+  font-size: 15px; line-height: 22px; font-weight: 700; color: var(--v4-ink); background: var(--v4-bg);
+}
+.tt-page--phone .tt-slot-h { margin: 0 calc(-1 * var(--v4-gutter)); padding: 0 var(--v4-gutter); }
+.tt-page--desk .tt-slot-h { top: var(--v4-header-desk); padding: 0 4px; }
+
+.tt-group { background: var(--v4-surface); border: 1px solid var(--v4-line); border-radius: var(--v4-r-card); }
+.tt-group > * + * { border-top: 1px solid var(--v4-line); }
+
+/* 발표 줄 (D12): 44 호실 열 | 제목 2줄 + 메타 | 44 별. 줄 전체가 제목 링크(늘린 영역), 별·관심 없음은 그 위에 */
+.tt-row { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; min-height: var(--v4-row-2); padding: 12px 0; }
+.tt-rc { display: flex; flex-direction: column; align-items: center; color: var(--v4-ink); }
+.tt-rc .v4-t-meta { color: var(--v4-ink-2); }
+.tt-rm { min-width: 0; }
+.tt-ttl {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: 15px; line-height: 22px; font-weight: 600; color: var(--v4-ink); text-decoration: none; overflow-wrap: anywhere;
+}
+.tt-ttl::after { content: ""; position: absolute; inset: 0; border-radius: var(--v4-r-card); }
+.tt-ttl:focus-visible { outline: none; }
+.tt-row:has(.tt-ttl:focus-visible) { outline: 2px solid var(--v4-accent); outline-offset: -2px; border-radius: var(--v4-r-card); }
+/* 메타 줄: '발표자 · 표시들'. 표시 묶음(.v4-marks)을 풀어 표시 하나씩 줄바꿈되게 한다 */
+.tt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 2px 0 0; color: var(--v4-ink-2); }
+.tt-meta > .v4-marks { display: contents; }
+.tt-dot { color: var(--v4-ink-3); }
+.tt-row > .tt-star { position: relative; z-index: 2; align-self: start; margin-top: -10px; }
+.tt-row.is-past .tt-ttl, .tt-row.is-past .tt-rc, .tt-row.is-past .tt-rc .v4-t-meta { color: var(--v4-ink-3); }
+
+/* 추천 이유 줄 + 관심 없음 (D9) */
+.tt-why { display: flex; align-items: flex-start; gap: 4px; margin-top: 2px; }
+.tt-why p { flex: 1; min-width: 0; margin: 0; padding-top: 13px; font-size: 13px; line-height: 18px; color: var(--v4-ink-2); }
+.tt-why--compact p { padding-top: 2px; }
+.tt-why-ai { display: inline-flex; align-items: center; gap: 3px; color: var(--v4-ai); font-weight: 700; vertical-align: top; }
+.tt-why-abs { font-weight: 700; color: var(--v4-ink-2); }
+.tt-notint { position: relative; z-index: 2; flex: none; }
+.tt-page--phone .tt-notint { min-height: var(--v4-touch); }
+
+/* 공통 일정 띠 (장소는 위치 시트 버튼) */
+.tt-band {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; min-height: 44px; margin: 8px 0; padding: 0 4px 0 14px;
+  border-radius: var(--v4-r-btn); background: var(--v4-band); font-size: 15px; line-height: 22px; color: var(--v4-ink);
+}
+.tt-band-t { font-size: 13px; font-weight: 700; }
+.tt-band-n { font-weight: 600; }
+.tt-band-end { margin-left: auto; padding-right: 10px; color: var(--v4-ink-2); }
+.tt-band.is-past { color: var(--v4-ink-2); }
+
+/* ---------------------------------------------------------------- 상태 줄 · 빈 상태 */
+.tt-empty {
+  margin: 12px 0; padding: 14px 16px; border: 1px solid var(--v4-line); border-radius: var(--v4-r-card); background: var(--v4-surface);
+  color: var(--v4-ink-2); font-size: 13px; line-height: 18px; font-weight: 500;
+}
+.tt-notice {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0; padding: 8px 8px 8px 12px;
+  border-radius: var(--v4-r-btn); background: var(--v4-surface); box-shadow: inset 0 0 0 1px var(--v4-line-strong);
+  font-size: 13px; line-height: 18px; font-weight: 600; color: var(--v4-ink);
+}
+.tt-notice p { flex: 1; min-width: 150px; margin: 0; }
+
+/* ---------------------------------------------------------------- 추천 (휴대폰 위 · 목록 위 · 데스크톱 패널) */
+.tt-rectop { margin-top: 12px; }
+.tt-rechead { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
+.tt-rechead h2 { margin: 0; }
+.tt-rechead h2:focus-visible { outline-offset: 3px; border-radius: 4px; }
+.tt-rectools { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0 10px; min-width: 0; }
+.tt-rectools .home-rec-tools { margin: 0; }
+
+.tt-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.tt-recpanel {
+  position: sticky; top: calc(var(--v4-header-desk) + 16px); max-height: calc(100vh - var(--v4-header-desk) - 32px); overflow: auto;
+  padding: 14px 14px 8px; border: 1px solid var(--v4-line); border-radius: var(--v4-r-card); background: var(--v4-surface);
+}
+.tt-recpanel .tt-rectools { margin: 0; padding: 10px 0 4px; border-top: 1px solid var(--v4-line); }
+.tt-rplist { list-style: none; margin: 4px 0 0; padding: 0; }
+.tt-rprow { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; padding: 7px 0 9px; border-top: 1px solid var(--v4-line); }
+.tt-rprank { padding-top: 4px; color: var(--v4-ink); }
+.tt-rpb { min-width: 0; }
+.tt-rpttl {
+  display: block; max-width: 100%; min-height: 30px; padding: 4px 0; border: 0; background: none; cursor: pointer; text-align: left;
+  font: inherit; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--v4-accent);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--v4-accent) 40%, transparent);
+}
+.tt-rpm { display: flex; align-items: flex-start; gap: 8px; min-height: 28px; }
+.tt-rpm p { flex: 1; min-width: 0; margin: 0; padding-top: 5px; }
+.tt-rpm p .v4-real { margin-top: -2px; }
+/* 패널의 '관심 없음'은 줄을 낮게: 보이는 높이 28, 누르는 영역은 위아래로 늘려 36 이상 (데스크톱 기준) */
+.tt-rpm .tt-notint { height: 28px; min-height: 28px; padding: 0 6px; }
+.tt-rpm .tt-notint::after { content: ""; position: absolute; inset: -4px 0; }
+@media (max-width: 1099px) {
+  .tt-split { grid-template-columns: minmax(0, 1fr); }
+  .tt-recpanel { position: static; max-height: none; order: -1; }
+}
+
+/* ---------------------------------------------------------------- 데스크톱 도구줄 · 범례 · 목록 보기 */
+.tt-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 8px; }
+.tt-h1 { margin: 0 4px 0 0; }
+.tt-fill { flex: 1 1 0; }
+.tt-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 0 0 12px; color: var(--v4-ink-2); }
+.tt-legend b { color: var(--v4-ink); font-weight: 700; }
+.tt-legend-i { display: inline-flex; align-items: center; }
+.tt-sep { margin: 0 6px; color: var(--v4-ink-3); }
+.tt-dlist { max-width: 760px; }
+
+/* ---------------------------------------------------------------- 격자 (데스크톱) */
+.tt-grid { min-width: 0; background: var(--v4-surface); border: 1px solid var(--v4-line); border-radius: var(--v4-r-card); }
+.tt-gr { display: grid; grid-template-columns: 60px repeat(var(--tt-cols, 5), minmax(0, 1fr)); border-top: 1px solid var(--v4-line); }
+.tt-ghead {
+  position: sticky; top: var(--v4-header-desk); z-index: 20; border-top: 0; border-radius: var(--v4-r-card) var(--v4-r-card) 0 0;
+  background: var(--v4-surface); box-shadow: var(--v4-sh-sticky);
+}
+.tt-gch { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 8px 10px; border-left: 1px solid var(--v4-line); }
+.tt-gch b { overflow-wrap: anywhere; }
+.tt-gtime { padding: 10px 6px 10px 10px; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--v4-ink-2); }
+.tt-gc { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 3px; border-left: 1px solid var(--v4-line); }
+.tt-cell {
+  display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 6px 8px; border-radius: 8px;
+  color: var(--v4-ink); text-decoration: none; overflow-wrap: anywhere;
+}
+.tt-cell:focus-visible { outline-offset: -2px; }
+.tt-cttl { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 15px; line-height: 20px; font-weight: 600; }
+.tt-grid.is-tall .tt-cttl { -webkit-line-clamp: 3; }
+.tt-csp { font-size: 13px; line-height: 18px; color: var(--v4-ink-2); }
+.tt-cmk { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 2px; }
+.tt-cmk > .v4-marks { display: contents; } /* ★ 옆에 표시가 하나씩 이어지고, 넘치는 것만 다음 줄로 */
+.tt-cmk:empty { display: none; }
+.tt-cstar { display: inline-flex; color: var(--v4-accent); }
+.tt-cell.is-past .tt-cttl, .tt-cell.is-past .tt-csp,
+.tt-cell.is-dim .tt-cttl, .tt-cell.is-dim .tt-csp, .tt-cell.is-dim .v4-mk, .tt-cell.is-dim .tt-cstar { color: var(--v4-ink-3); }
+.tt-cell.is-dim .v4-real { border-color: var(--v4-ink-3); color: var(--v4-ink-3); }
+
+.tt-gcommon .tt-gspan {
+  grid-column: 2 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; min-height: 36px; margin: 3px 3px 3px 0; padding: 0 4px 0 12px;
+  border-radius: 8px; background: var(--v4-band); font-size: 13px; line-height: 18px; font-weight: 600; color: var(--v4-ink);
+}
+.tt-gcommon.is-past .tt-gspan { color: var(--v4-ink-2); }
+.tt-gspan .tt-gplace { min-height: 36px; }
+
+/* '● 지금 10:52' 2px 잉크 선 (D37) */
+.tt-gnow { display: flex; align-items: center; height: 26px; padding-left: 6px; background: linear-gradient(var(--v4-ink), var(--v4-ink)) center / 100% 2px no-repeat; }
+
+/* ---------------------------------------------------------------- 마우스가 있을 때만 */
+@media (hover: hover) {
+  .tt-row:hover .tt-ttl { text-decoration: underline; text-underline-offset: 3px; }
+  .tt-cell:hover { background: var(--v4-bg); }
+  .tt-cell:hover .tt-cttl { text-decoration: underline; text-underline-offset: 3px; }
+  .tt-fold:hover, .tt-lgbtn:hover { background: var(--v4-accent-bg); }
+  .tt-rpttl:hover { text-decoration-color: var(--v4-accent); }
+}

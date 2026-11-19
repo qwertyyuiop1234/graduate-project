@@ -1,0 +1,18 @@
+/* 학회 입장 (Login.jsx). 클래스 접두사 lg-. 색·크기는 테마 토큰만 쓴다.
+   휴대폰: 바탕 위에 바로. 데스크톱(900+): 가운데 440px 카드 (§3.1) */
+.lg-page { display: flex; justify-content: center; }
+.lg-card { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 14px; padding-top: 20px; }
+.lg-card h1, .lg-card h2, .lg-card p { margin: 0; }
+@media (min-width: 900px) {
+  .lg-card { margin-top: 48px; padding: 32px; border-radius: var(--v4-r-card); background: var(--v4-surface); border: 1px solid var(--v4-line); }
+}
+.lg-eyebrow { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--v4-ink-2); }
+.lg-form { display: flex; flex-direction: column; gap: 14px; }
+.lg-err { display: flex; gap: 6px; align-items: center; padding: 10px 12px; border-radius: var(--v4-r-btn); background: var(--v4-conflict-bg);
+  color: var(--v4-conflict); font-size: 13px; line-height: 18px; font-weight: 700; }
+.lg-note { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--v4-ink-2); }
+.lg-demo { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--v4-line); }
+.lg-demo-h { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--v4-ink-2); }
+/* 가상 계정 줄: Astryx ListItem 안 단추는 글자 높이(40)뿐이라 줄 전체(휴대폰 56)를 누르는 자리로 넓힌다 (§4.3 터치 44 이상) */
+.lg-demo li[data-astryx-pressable] > button::after { content: ""; position: absolute; inset: 0; }
+.lg-picked { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--v4-accent); white-space: nowrap; }

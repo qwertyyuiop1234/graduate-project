@@ -1,7 +1,7 @@
 // 관리 · 학회 정보: 이름·기간·장소·주소 수정, 참가 코드 만들기·끄기
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { ErrorBox, errorText } from "./ui.jsx";
+import { ErrorBox, Modal, errorText } from "./ui.jsx";
 
 const FIELDS = ["name", "start_date", "end_date", "venue", "address"];
 
@@ -9,6 +9,7 @@ export default function ConferenceInfo({ slug, notify, onChanged }) {
   const [conf, setConf] = useState(null);
   const [f, setF] = useState(null);
   const [error, setError] = useState("");
+  const [confirm, setConfirm] = useState(null); // "DELETE" | "POST": 지금 코드가 있을 때 끄기·새로 만들기 전에 확인
 
   const load = async () => {
     try {
@@ -39,12 +40,13 @@ export default function ConferenceInfo({ slug, notify, onChanged }) {
   };
 
   const code = async (method) => {
+    setConfirm(null);
     try {
       const r = await api(method, `/api/admin/${slug}/join-code`);
       setConf({ ...conf, join_code: r.join_code });
       notify(r.join_code ? "새 참가 코드를 만들었어요. 이전 코드는 더 이상 쓸 수 없어요" : "참가 코드를 껐어요");
     } catch (err) {
-      notify(errorText(err));
+      notify(errorText(err), "error");
     }
   };
 
@@ -67,13 +69,22 @@ export default function ConferenceInfo({ slug, notify, onChanged }) {
 
       <div className="card">
         <h2>참가 코드</h2>
-        <p className="muted small">참가자가 "내 학회 → 참가 코드로 입장"에 넣으면 참가자로 등록된다. 다시 만들면 이전 코드는 쓸 수 없다.</p>
+        <p className="muted small">참가자가 "내 학회 → 참가 코드로 입장"에 넣으면 참가자로 등록됨 · 다시 만들면 이전 코드는 쓸 수 없음</p>
         {conf.join_code ? <p className="joincode" aria-label="참가 코드">{conf.join_code}</p> : <p className="muted">꺼져 있음</p>}
         <div className="actions">
-          {conf.join_code && <button className="btn ghost danger" onClick={() => code("DELETE")}>끄기</button>}
-          <button className="btn primary" onClick={() => code("POST")}>{conf.join_code ? "다시 만들기" : "코드 만들기"}</button>
+          {conf.join_code && <button className="btn ghost danger" onClick={() => setConfirm("DELETE")}>끄기</button>}
+          <button className="btn primary" onClick={() => (conf.join_code ? setConfirm("POST") : code("POST"))}>{conf.join_code ? "다시 만들기" : "코드 만들기"}</button>
         </div>
       </div>
+      {confirm && (
+        <Modal title={confirm === "DELETE" ? "참가 코드를 끌까요?" : "참가 코드를 새로 만들까요?"} onClose={() => setConfirm(null)}>
+          <p>지금 코드 <code>{conf.join_code}</code>로는 더 이상 입장할 수 없음.</p>
+          <div className="actions">
+            <button className="btn ghost" onClick={() => setConfirm(null)}>취소</button>
+            <button className="btn danger-fill" onClick={() => code(confirm)}>{confirm === "DELETE" ? "코드 끄기" : "새 코드 만들기"}</button>
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }

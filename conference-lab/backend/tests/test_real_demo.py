@@ -1,5 +1,6 @@
 """Real public talk demo: import a pack, label it, serve images safely, return the prepared result."""
 import json
+import unicodedata
 
 import pytest
 from fastapi.testclient import TestClient
@@ -188,6 +189,18 @@ def test_partial_evidence_is_downgraded_and_log_matches(seeded):
     ev = conn.execute("SELECT payload FROM event_log WHERE event = 'analysis_run' ORDER BY id DESC LIMIT 1").fetchone()
     conn.close()
     assert json.loads(ev["payload"])["included_notes"] is False  # 실제로 저장된 값
+
+
+def test_image_root_matches_across_unicode_normalization(tmp_path, monkeypatch):
+    """macOS가 NFD로 돌려준 한글 경로(묶음의 image_path)도 NFC로 적은 CONFLAB_IMAGE_ROOT 아래로 본다."""
+    nfd = tmp_path / unicodedata.normalize("NFD", "졸프") / "extracted"
+    png = nfd / "deck" / "s001.png"
+    png.parent.mkdir(parents=True)
+    png.write_bytes(b"\x89PNG\r\n\x1a\n")
+    monkeypatch.setattr(api, "IMAGE_ROOT", (tmp_path / unicodedata.normalize("NFC", "졸프") / "extracted").resolve())
+    assert api._image_file(str(png)) is not None
+    monkeypatch.setattr(api, "IMAGE_ROOT", (tmp_path / "other").resolve())
+    assert api._image_file(str(png)) is None
 
 
 def test_image_url_only_when_file_exists(seeded):
