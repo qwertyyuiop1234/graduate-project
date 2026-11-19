@@ -86,7 +86,7 @@ def test_analysis_asked_in_off_mode_is_never_queued(seeded):
 def test_live_requests_check_gate_profile_and_viewing_rights(seeded):
     worker_on()
     c = client()
-    assert c.post(f"/api/talks/{seeded['talks']['101-a2']}/analysis", json={}).status_code == 409
+    assert c.post(f"/api/talks/{seeded['talks']['104-a2']}/analysis", json={}).status_code == 409
     assert c.post(f"/api/talks/{seeded['talks']['104-p3']}/summary").status_code == 409
     conn = db()
     with conn:

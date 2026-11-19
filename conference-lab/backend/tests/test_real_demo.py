@@ -213,6 +213,64 @@ def test_image_url_only_when_file_exists(seeded):
     assert slides[0]["image_url"] is None and slides[1]["image_url"]
 
 
+def write_program(tmp_path, root, skip=()):
+    """real_demo.PROGRAM의 덱마다 묶음 하나 (제목만 덱 ID로 다르게)."""
+    out = tmp_path / "packs"
+    out.mkdir()
+    for d in real_demo.program_decks():
+        if d in skip:
+            continue
+        pack = make_pack(root / d / "pages")
+        pack["talk"]["title"] = f"Real {d}"
+        (out / f"{d}.json").write_text(json.dumps(pack, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def all_talks(c):
+    rooms = c.get(f"/api/conferences/{SLUG}").json()["timetable"]["rooms"]
+    return {r["code"]: [(s["name"], x) for s in r["sessions"] for x in s["talks"]] for r in rooms}
+
+
+def test_program_replaces_rooms_101_102_in_place(seeded, tmp_path):
+    path, pack_path, root = seeded
+    conn = open_db(path)
+    ids = {r["title"]: r["id"] for r in conn.execute("SELECT id, title FROM talk")}
+    conn.close()
+    main_id = ids[seed.ROOMS[0][2][0][3][0][0]]  # 101 오전 첫 발표 (가상 메인 발표: 노트 2개)
+    assert real_demo.main([str(path), str(pack_path)]) == 0  # 예전 방식(105호 1건)을 먼저 넣어 둔 DB
+    packs = write_program(tmp_path, root)
+    assert real_demo.main([str(path), "--program", str(packs)]) == 0
+    assert real_demo.main([str(path), "--program", str(packs)]) == 0  # 다시 해도 같다
+    c = client()
+    rooms = all_talks(c)
+    assert "105" not in rooms  # 105호 1건은 프로그램과 겹치므로 지움
+    real = [x for code in ("101", "102") for _, x in rooms[code]]
+    assert len(real) == 20 and all(x["demo_label"] == LABEL for x in real)
+    assert [x["title"] for _, x in rooms["101"][:5]] == [f"Real {d}" for d in real_demo.PROGRAM[0][4]]
+    assert rooms["101"][0][0] == "KV cache 재사용" and rooms["102"][-1][0] == "배치 · 캐시 시스템"
+    assert not any(x.get("demo_label") for code in ("103", "104") for _, x in rooms[code])  # 주제가 다른 방은 가상 그대로
+    assert rooms["101"][0][1]["id"] == main_id  # 같은 칸, 같은 ID
+    # 내 일정은 남고, 가상 슬라이드에 달았던 노트는 지워진다
+    mine = c.get(f"/api/conferences/{SLUG}/mine").json()
+    assert main_id in {s["talk_id"] for s in mine["schedule"]}
+    detail = c.get(f"/api/talks/{main_id}").json()
+    assert detail["memo"] in (None, "") and not detail["notes"] and len(detail["slides"]) == 3
+    a = c.post(f"/api/talks/{main_id}/analysis", json={}).json()
+    assert a["model_id"] == "gemini-3.8-flash"  # 미리 만든 실제 결과
+    # 화면 예시(AI 비허용·추출 실패·자료 없음)는 가상 104호에 남는다
+    t104 = {x["id"]: x for _, x in rooms["104"]}
+    assert any(x["ai_reason"] == "ai_not_allowed" for x in t104.values())
+    assert any(x["no_material"] for x in t104.values())
+
+
+def test_program_needs_every_pack(seeded, tmp_path):
+    path, _, root = seeded
+    packs = write_program(tmp_path, root, skip=("3lcache-fast25",))
+    assert real_demo.main([str(path), "--program", str(packs)]) == 2
+    c = client()
+    assert not any(x.get("demo_label") for talks in all_talks(c).values() for _, x in talks)  # 하나도 바꾸지 않음
+
+
 def test_saved_items_keep_evidence_status(seeded):
     path, pack_path, _ = seeded
     real_demo.main([str(path), str(pack_path)])

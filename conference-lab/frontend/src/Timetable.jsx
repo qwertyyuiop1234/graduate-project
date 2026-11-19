@@ -17,7 +17,7 @@ import { Popover } from "@astryxdesign/core/Popover";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { addDays, buildSlots, daysBetween, fmtDay, fmtIn, fmtRange, hhmm, isEnded, stamp, tsAbs } from "./now.js";
 import {
-  Chip, Ico, Mark, NowChip, RealBadge, RoomBadge, StarButton as Star, TalkMarks,
+  Chip, Ico, Mark, NowChip, RealBadge, RoomBadge, RoomTrack, StarButton as Star, TalkMarks,
   availability, isReal, setQuery, speakerLabel, talkAria,
 } from "./ui/index.js";
 import { RecTools as RecActions, useRecommendations } from "./Recs.jsx";
@@ -649,7 +649,7 @@ function Grid({ ctx, timeline, rooms, clock, filter, room, tall, day }) {
           return (
             <div key={r.id} className="tt-gch" role="columnheader">
               <b className="v4-t-row">{roomHead(r)}</b>
-              {real ? <RealBadge /> : r.track ? <span className="v4-t-meta v4-ink2">{r.track}</span> : null}
+              <RoomTrack track={r.track} real={real} />
             </div>
           );
         })}

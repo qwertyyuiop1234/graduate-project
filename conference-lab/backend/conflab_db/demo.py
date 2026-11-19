@@ -1,10 +1,12 @@
-"""Real public talk for the midterm demo (AGENTS.md §8, §11).
+"""Real public talks for the midterm demo (AGENTS.md §8, §11).
 
 A "pack" is made by `python -m conflab export-demo` in prototype/. It holds one real
 public deck (slide text by source, page images) and a pipeline result that was
 generated and verified offline. import_pack() adds it to an existing conference as
-its own room/session/talk, marked with talk.demo_label so the UI never shows it as
-fictional. The pack lives in data.nosync/ (not committed: it contains deck text).
+its own room/session/talk; replace_talk() turns an existing (fictional) talk into it
+in place (the real program, conflab_api.real_demo --program). Either way the talk is
+marked with talk.demo_label so the UI never shows it as fictional. Packs live in
+data.nosync/ (not committed: they contain deck text).
 """
 import json
 import sqlite3
@@ -53,7 +55,45 @@ def import_pack(conn: sqlite3.Connection, actor_id: int, conference_id: int, pac
                                abstract=t.get("abstract", ""), speaker_name=t.get("speaker_name", ""),
                                starts_at=starts_at, ends_at=ends_at)
     _q.run(conn, "UPDATE talk SET demo_label = ? WHERE id = ?", (pack["label"], talk["id"]))
-    m = material.add_material(conn, actor_id, talk["id"], file_path=t.get("source_url", ""), sha256=t.get("sha256", "0" * 64),
+    _attach(conn, actor_id, talk["id"], pack)
+    return talk["id"]
+
+
+# 가상 발표를 실제 발표로 바꿀 때 지우는 것: 가상 슬라이드에 달린 것 (자료·슬라이드·노트·분석·요약·작업·추천 피드백)과
+# 초록 임베딩 (talk을 지우지 않으므로 트리거가 지우지 않는다). 시각·방·세션과 내 일정은 그대로 둔다.
+_OLD_TALK_ROWS = (
+    "DELETE FROM material WHERE talk_id = ?",
+    "DELETE FROM note WHERE talk_id = ?",
+    "DELETE FROM analysis WHERE talk_id = ?",
+    "DELETE FROM prepared_analysis WHERE talk_id = ?",
+    "DELETE FROM talk_summary WHERE talk_id = ?",
+    "DELETE FROM ai_job WHERE talk_id = ?",
+    "DELETE FROM feedback WHERE recommended_talk_id = ?",
+    "DELETE FROM embedding WHERE target_type = 'abstract' AND target_id = ?",
+)
+
+
+def replace_talk(conn: sqlite3.Connection, actor_id: int, talk_id: int, pack: dict) -> None:
+    """Turn an existing talk into the pack's real public talk, in place (same id, time and room).
+
+    Call inside `with conn:`. Schedule entries stay, so a talk someone planned to attend is still in their
+    schedule; everything tied to the old slides is removed. Running it again with the same pack gives the same result.
+    """
+    _validate(pack)
+    if _q.one(conn, "SELECT id FROM talk WHERE id = ?", (talk_id,)) is None:
+        raise NotFound(f"talk {talk_id} not found")
+    for sql in _OLD_TALK_ROWS:
+        _q.run(conn, sql, (talk_id,))
+    t = pack["talk"]
+    _q.run(conn, "UPDATE talk SET title = ?, subtitle = ?, abstract = ?, speaker_name = ?, demo_label = ? WHERE id = ?",
+           (t["title"], t.get("subtitle", ""), t.get("abstract", ""), t.get("speaker_name", ""), pack["label"], talk_id))
+    _attach(conn, actor_id, talk_id, pack)
+
+
+def _attach(conn: sqlite3.Connection, actor_id: int, talk_id: int, pack: dict) -> None:
+    """Material, slides and the prepared result of a pack, for a talk that has none."""
+    t = pack["talk"]
+    m = material.add_material(conn, actor_id, talk_id, file_path=t.get("source_url", ""), sha256=t.get("sha256", "0" * 64),
                               mime="application/pdf", visibility="attendees_only", ai_processing="allowed")
     for s in pack["slides"]:
         slide = material.add_slide(conn, m["id"], s["page_no"], image_path=s.get("image_path"),
@@ -65,8 +105,7 @@ def import_pack(conn: sqlite3.Connection, actor_id: int, conference_id: int, pac
     material.set_material_status(conn, m["id"], "ready")
     a = pack["analysis"]
     _q.run(conn, "INSERT INTO prepared_analysis(talk_id, model_id, gen_mode, payload) VALUES (?, ?, ?, ?)",
-           (talk["id"], a["model_id"], a["gen_mode"], json.dumps(a, ensure_ascii=False)))
-    return talk["id"]
+           (talk_id, a["model_id"], a["gen_mode"], json.dumps(a, ensure_ascii=False)))
 
 
 def prepared(conn: sqlite3.Connection, talk_id: int) -> dict | None:
