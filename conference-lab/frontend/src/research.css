@@ -30,6 +30,7 @@
 .res-acct { display: flex; flex-direction: column; gap: 4px; }
 .res-who { font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
 .res-acts { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 4px 0 0 -12px; }
+.res-theme { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; }
 
 /* 저장한 항목 */
 .res-saved { display: flex; flex-direction: column; gap: 8px; min-width: 0; }

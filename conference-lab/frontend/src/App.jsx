@@ -8,7 +8,10 @@ import { TopNav, TopNavItem } from "@astryxdesign/core/TopNav";
 import { Button } from "@astryxdesign/core/Button";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Spinner } from "@astryxdesign/core/Spinner";
-import { DropdownMenu, DropdownMenuDivider, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
+import {
+  DropdownMenu, DropdownMenuDivider, DropdownMenuGroup, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem,
+} from "@astryxdesign/core/DropdownMenu";
+import { THEME_MODES, setThemeMode, useThemeMode } from "./ui/themeMode.js";
 import { api, ApiError, DEFAULT_SLUG, clearPending, flushPending } from "./api.js";
 import { conferencePhase, fmtDay, hhmm, isEnded, isLive, sameDay, syncDemoNow, tsAbs, useClock } from "./now.js";
 import {
@@ -435,11 +438,13 @@ function ConfMenu({ conf }) {
   );
 }
 
-/** 계정 ▾ 메뉴: 연구 프로필 · 관리(주최자) · 로그아웃 */
+/** 계정 ▾ 메뉴: 연구 프로필 · 관리(주최자) · 화면 테마 · 로그아웃 */
 function AccountMenu({ me, ctx, base, isOrganizer, onProfile, onLogout, phone }) {
   const name = me?.name || "계정";
+  const theme = useThemeMode();
   return (
-    <DropdownMenu alignment="end" menuWidth={220}
+    // 화면 테마 3줄이 늘어 기본 최대 높이(300px)면 로그아웃이 스크롤 아래로 숨으므로 늘린다 (화면 높이가 여전히 상한)
+    <DropdownMenu alignment="end" menuWidth={220} menuMaxHeight={520}
       header={<p className="v4-t-meta v4-ink2" style={{ margin: 0, padding: "8px 12px 4px" }}>{name} · {me?.email}</p>}
       renderTrigger={(p) => (
         <button {...p} type="button" className="v4-acct" aria-label={`계정 메뉴: ${name}`}>
@@ -452,6 +457,12 @@ function AccountMenu({ me, ctx, base, isOrganizer, onProfile, onLogout, phone })
       {ctx && <DropdownMenuItem label="내 연구" href={`${base}/research`} />}
       {isOrganizer && <DropdownMenuItem label="관리" href={`${base}/admin/members`} />}
       <DropdownMenuItem label="내 학회 목록" href="#/" />
+      <DropdownMenuDivider />
+      <DropdownMenuGroup title="화면">
+        <DropdownMenuRadioGroup label="화면 테마" value={theme} onChange={setThemeMode}>
+          {THEME_MODES.map(([v, l]) => <DropdownMenuRadioItem key={v} value={v} label={l} />)}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
       <DropdownMenuDivider />
       <DropdownMenuItem label="로그아웃" onClick={onLogout} />
     </DropdownMenu>

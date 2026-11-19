@@ -6,7 +6,7 @@
 
 앞부분은 예전 화면에서 확인하던 동작을 v4 화면의 선택자로 그대로 확인하고, 뒷부분(v4)은 새 핵심 흐름을 확인한다:
 홈 다음 내 발표 + 겹침 해결과 되돌리기(시연 시계 10:52) · 시간표 지난 시간 접기와 추천 거르기 · 담기 트레이 → 내 연구 ·
-근거 시트 열기/닫기와 포커스 복귀 · 320px 거르기 막대 겹침 없음.
+근거 시트 열기/닫기와 포커스 복귀 · 320px 거르기 막대 겹침 없음 · 화면 테마(기본 밝게, 어둡게 유지, 기기 설정).
 """
 import os
 import sys
@@ -351,6 +351,48 @@ with sync_playwright() as p:
         return r.width > 0 && r.right <= q.right + 0.5 && r.left >= q.left - 0.5; }""")
     check(not cut and suffix, f"320px: next pill not cut and '(가상)' suffix visible {cut}")
     page.screenshot(path=f"{SHOTS}/v4_320_timetable.png")
+    ctx.close()
+
+    # 6) 화면 테마: 기기가 어두운 모드여도 기본은 밝게 · 계정 메뉴에서 어둡게 → 새로고침해도 유지 · 내 연구에서 기기 설정/밝게
+    ctx = b.new_context(viewport={"width": 1280, "height": 900}, color_scheme="dark")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: m.type == "error" and errors.append(m.text))
+    lum = """() => { const m = getComputedStyle(document.body).backgroundColor.match(/\\d+/g).map(Number);
+        return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; }"""
+    page.goto(f"{C}/?{DEMO}")
+    check(page.evaluate("document.documentElement.dataset.theme") == "light", "theme: login screen is light on a dark-mode device")
+    login(page)
+    page.wait_for_selector("main.v4-main.home-page")
+    errors.clear()  # 로그인 전 /api/me 401은 의도한 것
+    check(page.evaluate("document.documentElement.dataset.theme") == "light" and page.evaluate(lum) > 0.8,
+          "theme: home is light by default on a dark-mode device")
+    page.screenshot(path=f"{SHOTS}/v4_theme_light.png")
+    page.click(".v4-acct")
+    page.get_by_role("menuitemradio", name="어둡게").click()
+    page.wait_for_timeout(300)
+    check(page.evaluate("document.documentElement.dataset.theme") == "dark" and page.evaluate(lum) < 0.2,
+          "theme: account menu switches to dark")
+    page.reload(wait_until="domcontentloaded")
+    early = page.evaluate("document.documentElement.dataset.theme")  # index.html 첫 스크립트가 React보다 먼저 맞춤
+    page.wait_for_selector("main.v4-main.home-page")
+    check(early == "dark" and page.evaluate(lum) < 0.2, "theme: dark choice survives reload (set before React)")
+    page.screenshot(path=f"{SHOTS}/v4_theme_dark.png")
+    page.click(".v4-acct")
+    check(page.get_by_role("menuitemradio", name="어둡게").get_attribute("aria-checked") == "true", "theme: menu marks the current choice")
+    page.keyboard.press("Escape")
+    page.goto(f"{C}/research?{DEMO}")
+    page.wait_for_selector(".res-theme")
+    page.locator(".res-theme").get_by_role("radio", name="기기 설정").click()
+    page.wait_for_timeout(300)
+    check(page.evaluate("document.documentElement.dataset.theme") is None and page.evaluate(lum) < 0.2,
+          "theme: '기기 설정' follows the device (dark here)")
+    page.locator(".res-theme").get_by_role("radio", name="밝게").click()
+    page.wait_for_timeout(300)
+    check(page.evaluate("document.documentElement.dataset.theme") == "light" and page.evaluate(lum) > 0.8,
+          "theme: research account card switches back to light")
+    check(not errors, f"no JS errors in theme flow {errors[:2]}")
     ctx.close()
     b.close()
 print(f"{len(fails)} failure(s)")
