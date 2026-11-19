@@ -6,7 +6,9 @@
 ## 쓰는 것
 
 - React 19.3.1 · Vite 5 · `@astryxdesign/core` 0.7.16 + `@astryxdesign/theme-neutral` 0.7.16 (컴포넌트 API: `npx @astryxdesign/cli component <이름>`)
-- 테마: `src/theme/conflabTheme.mjs` 한 곳에서 v4 토큰(`--v4-*`)과 Astryx 토큰을 정한다. 밝은/어두운 테마는 기기 설정을 따른다.
+- 테마: `src/theme/conflabTheme.mjs` 한 곳에서 v4 토큰(`--v4-*`)과 Astryx 토큰을 정한다.
+  화면은 기본 **밝게**. 계정 ▾ 메뉴의 '화면'(휴대폰은 내 연구의 계정 카드)에서 밝게 · 어둡게 · 기기 설정을 고른다.
+  고른 값은 이 브라우저의 `localStorage`(`conflab:theme`)에만 남는다 (`src/ui/themeMode.js`, 첫 화면 깜빡임은 `index.html` 첫 스크립트가 막음).
   고친 뒤 다시 빌드: `npx astryx theme build src/theme/conflabTheme.mjs --out src/theme/conflab.css`
 - CSS 층: reset → astryx-base → astryx-theme → 화면 CSS(`index.css` 공용 `v4-` · 화면마다 `home-` `tt-` `talk-` `sch-` `res-` · 관리 화면 `adm-`)
 - 공용 조각은 `src/ui/` (표시 줄 TalkMarks · 실제 공개 배지 · SendLine · ☆ 상태 메뉴 · 위치 시트 · Sheet · 주소 도우미 · 추천 '관심 없음' 대기), 시각은 `src/now.js`
@@ -43,16 +45,29 @@ npm run build    # dist/ → FastAPI가 http://localhost:8000/app/ 에서 내보
 실시간 AI(분석·요약·추천)는 작업자(`python -m conflab worker`, `../prototype/README.md`)가 켜져 있을 때만 쓴다. 꺼져 있으면 분석은 미리 만든 결과·예시를,
 요약·추천은 '실시간 … 꺼짐 · 외부로 보내지 않음'을 보여 준다. 작업 중 새로고침하거나 다른 화면으로 가도 서버에서 계속 처리되고, 돌아오면 진행 상황을 이어서 보여 준다.
 
+## 한 번에 켜기
+
+```bash
+~/dev/conflab-ui-v4/conference-lab/scripts/run-all.sh          # API :8000 + 새 화면 :5174 + 예전 화면 :5173 + 실시간 AI 작업자
+~/dev/conflab-ui-v4/conference-lab/scripts/run-all.sh --reset  # DB를 새로 만든 뒤 켜기 (있던 DB는 지움)
+```
+
+- 아래 '예전 화면과 나란히 보기'의 1)–4)를 한 터미널에서 한다. DB가 없으면 만들고(가상 학회 + 101·102호 실제 발표 20개), 다 켜지면 주소와 계정을 보여 준다.
+- 작업자는 `GEMINI_API_KEY`(환경 변수 또는 `~/.zshrc`)가 있을 때만 켠다. 모델을 올리는 1분쯤 뒤 '실시간 AI 작업자 준비됨'이 뜬다.
+- Ctrl+C 하나로 모두 끈다. 로그는 `backend/data.nosync/logs/{api,v4,old,worker}.log`.
+- 옵션: `--no-worker`(Gemini 호출 없음) · `--no-old`(예전 화면 빼기) · `--open`(브라우저 열기). 포트가 이미 쓰이고 있으면 켜지 않고 알려 준다.
+
 ## 예전 화면과 나란히 보기
 
 같은 API·같은 DB에 예전 화면(:5173)과 새 화면(:5174)을 함께 붙인다. API는 이 worktree의 backend로 띄운다
 (새 화면이 쓰는 `GET /api/conferences/<slug>/research`가 여기에만 있고, 예전 화면이 쓰는 API는 그대로임).
 
 ```bash
-# 1) API :8000 (이 worktree). DB가 없으면 먼저 만든다 (seed + 실제 공개 발표 묶음)
+# 1) API :8000 (이 worktree). 처음이거나 다시 만들 때만 앞 두 줄 (--force는 있던 DB를 지움):
+#    가상 학회(seed) → 101·102호 20칸을 실제 공개 발표 20개로 (아래 '실제 프로그램')
 cd ~/dev/conflab-ui-v4/conference-lab/backend
-.venv.nosync/bin/python -m conflab_db.seed data.nosync/conflab.db
-.venv.nosync/bin/python -m conflab_api.real_demo data.nosync/conflab.db data.nosync/real_demo_pack.json
+.venv.nosync/bin/python -m conflab_db.seed data.nosync/conflab.db --force
+.venv.nosync/bin/python -m conflab_api.real_demo data.nosync/conflab.db --program data.nosync/real_packs
 CONFLAB_IMAGE_ROOT="$HOME/Library/Mobile Documents/com~apple~CloudDocs/computer_science/3/2/졸프/conference-lab/prototype/data.nosync/extracted" \
   .venv.nosync/bin/uvicorn conflab_api.app:app --port 8000
 
@@ -70,7 +85,29 @@ cd "$HOME/Library/Mobile Documents/com~apple~CloudDocs/computer_science/3/2/졸�
 
 - 4)가 없으면 분석·요약·추천은 '실시간 … 꺼짐 · 외부로 보내지 않음'으로 미리 만든 결과·예시만 보여 준다. 작업자는 모델(bge-m3·리랭커·MiniCheck)을 올리느라 처음 1분쯤 걸린다.
 - 2026-11-18 실제 Gemini(`gemini-3.8-flash`)로 확인: 분석 1–2분, 요약 약 20초, 추천 2–5분 (처음 실행은 임베딩 캐시를 만들어 더 느림).
-  MiniCheck는 영어 판정기라 한국어 가상 자료의 사실은 '근거 부족 · 한국어 자료라 의미 검사 못 함'으로, 영어 실제 공개 발표(105호)는 '인용 확인됨'으로 나온다.
+  MiniCheck는 영어 판정기라 한국어 가상 자료의 사실은 '근거 부족 · 한국어 자료라 의미 검사 못 함'으로, 영어 실제 공개 발표(101·102호)는 '인용 확인됨'으로 나온다.
+
+### 실제 프로그램 (101·102호 = 실제 공개 발표 20개)
+
+- 수집한 공개 덱 20개(`eval/decks.tsv`, 모두 AI 처리 허용)가 모두 KV cache·LLM 서빙 주제라, 주제가 맞는 101·102호 세션 4개(20칸)만 바꾼다.
+  103호(다국어)·104호(대화·음성)는 가상 그대로이고, 화면 예시(AI 처리 비허용 104-a2 · 추출 실패 104-a1 5쪽 · 자료 없음 104-p3)도 104호에 있다.
+  어느 덱이 어느 칸에 가는지는 `backend/conflab_api/real_demo.py`의 `PROGRAM`.
+- 바뀐 발표는 같은 칸·같은 ID를 쓰므로 내 일정은 남고, 가상 슬라이드에 달린 노트·분석·요약은 지운다. 제목·초록·슬라이드는 실제 것, 발표자는 'FAST '26 발표'처럼 학회 이름만.
+- 발표마다 미리 만든 결과가 있다: 테스트 프로필 p00 기준 `ours_b` 분석 1회 + MiniCheck 검증 + 자료 기반 요약 (`gemini-3.8-flash`).
+  CacheSlide·EPIC·KVLink는 중간 실험 결과, 나머지 17개는 2026-11-19에 만든 것 (`prototype/data.nosync/demo_program/`, 실험 결과와 섞이지 않게 따로 둠).
+- 묶음(`backend/data.nosync/real_packs/<deck>.json`, 덱 글자가 들어 있어 커밋하지 않음)은 원래 폴더의 prototype에서 만든다 (LLM 호출 없음):
+
+```bash
+cd "$HOME/Library/Mobile Documents/com~apple~CloudDocs/computer_science/3/2/졸프/conference-lab/prototype"
+OUT=~/dev/conflab-ui-v4/conference-lab/backend/data.nosync/real_packs; D=data.nosync/demo_program
+for d in cacheslide-fast26 epic-icml25 kvlink-neurips25; do
+  UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab export-demo --deck $d --out $OUT/$d.json; done
+for d in $(cut -f1 ../eval/decks.tsv | tail -n +2 | grep -vE '^(cacheslide-fast26|epic-icml25|kvlink-neurips25)$'); do
+  UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab export-demo --deck $d --analyses $D/analyses \
+    --verified $D/verified --summaries $D/summaries --out $OUT/$d.json; done
+```
+
+- 묶음이 하나라도 없으면 `--program`은 아무것도 바꾸지 않는다 (실제·가상이 섞인 세션을 만들지 않음). 예전 방식(105호에 CacheSlide 1건, `real_demo <db> <pack>`)도 그대로 쓸 수 있고, E2E는 그 방식으로 돈다.
 
 - 예전: http://localhost:5173/app/ · 새: http://localhost:5174/app/ (가상 계정 `attendee@example.com` / `seed-password`)
 - 실제 공개 발표의 슬라이드 그림은 원래 폴더의 `prototype/data.nosync/extracted`에만 있어서 `CONFLAB_IMAGE_ROOT`로 가리킨다 (없으면 추출 텍스트로 대신 보임).
@@ -78,12 +115,12 @@ cd "$HOME/Library/Mobile Documents/com~apple~CloudDocs/computer_science/3/2/졸�
 
 ## E2E (Playwright + 설치된 Chrome, 2026-11-18 기준 모두 통과)
 
-- `e2e/e2e_react.py <스크린샷 폴더>` — **50개**. `npm run build` 뒤 새 DB(seed + 실제 데모 묶음)로 uvicorn을 :8765에 띄우고 실행 (작업자 없음).
+- `e2e/e2e_react.py <스크린샷 폴더>` — **58개**. `npm run build` 뒤 새 DB(seed + 실제 데모 묶음)로 uvicorn을 :8765에 띄우고 실행 (작업자 없음).
   로그인 오류 · 학회 1개면 홈으로 · 실제/가상 표시 · ☆ 저장 · 일정 상태 바꾸기 · 슬라이드 그림·이동 · 미리 만든 결과(사실·AI 제안·모델) · 근거 칩 · 담아서 저장 ·
   피드백 · 노트 자동 저장(입력 중에도 글자 유지) · 세션 끊김 → 다시 로그인 후 노트 저장 · 다른 탭 계정 바뀜 → 저장 거부 · 요약 · 프로필 불일치 안내 ·
   그림 실패 시 텍스트 · 휴대폰 폭 · JS 오류 없음, 그리고 v4 흐름: 홈 다음 내 발표 겹침 → [이것만 참석] → 되돌리기(시연 시계 10:52) ·
   시간표 지난 시간 접기와 열기 · 작업자 없는 추천 거르기 · 휴대폰 담기 트레이 → 내 연구에 저장 → 내 연구에 보임 · 근거 시트 열기/Esc 닫기와 포커스 복귀 ·
-  320px 거르기 막대·머리줄 겹침 없음.
+  320px 거르기 막대·머리줄 겹침 없음, 화면 테마(기기가 어두운 모드여도 기본 밝게 · 계정 메뉴에서 어둡게 → 새로고침해도 유지 · 내 연구에서 기기 설정/밝게).
 - `e2e/e2e_live.py <스크린샷 폴더>` — **31개**. 새 DB·API(:8766, `CONFLAB_LIVE_PORT`)·가짜 작업자(`e2e/fake_worker.py`, 외부 호출 없음)를 직접 띄운다.
   작업자 python은 `CONFLAB_PROTO_PY`(기본 `prototype/.venv.nosync/bin/python`). 보내는 내용 안내 · 진행 단계 · 추천과 '관심 없음'(되돌리기 · 9초 뒤 서버 기록) ·
   시간표 추천 거르기(데스크톱 패널 · 휴대폰 이유 줄) · 노트는 고를 때만 보내고 다음 실행에서 다시 꺼짐 · 실시간 분석 출처 · 한국어 근거의 '근거 부족' 이유 ·

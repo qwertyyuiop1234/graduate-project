@@ -44,7 +44,7 @@ def test_conference_view_has_timetable_and_material_flags(seeded):
     rooms = body["timetable"]["rooms"]
     talks = {t["id"]: t for r in rooms for s in r["sessions"] for t in s["talks"]}
     assert len(rooms) == 4 and len(talks) == 40 and len(body["timetable"]["common_events"]) == 4
-    assert talks[seeded["talks"]["101-a2"]]["ai_allowed"] is False
+    assert talks[seeded["talks"]["104-a2"]]["ai_allowed"] is False
     assert talks[seeded["talks"]["104-p3"]]["no_material"] is True
 
 
@@ -84,7 +84,7 @@ def test_talk_detail_slides_and_notes(seeded):
     c.put(f"/api/talks/{main}/notes", json={"slide_id": None, "body": ""})
     d = c.get(f"/api/talks/{main}").json()
     assert d["notes"]["2"] == "새 노트" and d["memo"] == ""
-    failed = c.get(f"/api/talks/{seeded['talks']['102-a1']}").json()["slides"][4]
+    failed = c.get(f"/api/talks/{seeded['talks']['104-a1']}").json()["slides"][4]
     assert failed["failed"] is True and failed["text"] == ""
     assert c.get(f"/api/talks/{seeded['talks']['104-p3']}").json()["access"] == "no_material"
 
@@ -145,7 +145,7 @@ def test_dismiss_is_not_recorded_for_another_account(seeded):
 
 def test_analysis_refused_by_ai_gate(seeded):
     c = client()
-    assert c.post(f"/api/talks/{seeded['talks']['101-a2']}/analysis", json={}).status_code == 409
+    assert c.post(f"/api/talks/{seeded['talks']['104-a2']}/analysis", json={}).status_code == 409
     assert c.post(f"/api/talks/{seeded['talks']['104-p3']}/analysis", json={}).status_code == 409
 
 

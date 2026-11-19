@@ -17,9 +17,18 @@ export function Mark({ icon, tone = "muted", children, className = "" }) {
   );
 }
 
+export const REAL_TEXT = "실제 공개 발표자료";
+
 /** '실제 공개 발표자료' 배지 (잉크 1.5px 테두리, 이 모양은 이 배지에만). suffix 예: ' · FAST ’26' */
 export function RealBadge({ suffix = "" }) {
-  return <span className="v4-real">실제 공개 발표자료{suffix}</span>;
+  return <span className="v4-real">{REAL_TEXT}{suffix}</span>;
+}
+
+/** 호실 머리의 주제 줄: 주제가 있으면 주제 (실제 발표는 칸마다 배지가 있음), 주제가 배지 문구뿐인 실제 자료 방(105호)은 배지 */
+export function RoomTrack({ track, real, className = "v4-t-meta v4-ink2" }) {
+  if (track && track !== REAL_TEXT) return <span className={className}>{track}</span>;
+  if (real) return <RealBadge />;
+  return track ? <span className={className}>{track}</span> : null;
 }
 
 /** '(가상)' 접미사: 잘리지 않게 앞 글자와 붙여 둔다 */

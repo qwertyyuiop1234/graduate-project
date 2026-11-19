@@ -3,7 +3,7 @@
 // - AI는 연구의 타당성·독창성을 판정하지 않음을 이 화면에서 한 번 알린다.
 // - 데이터: GET /api/conferences/<slug>/research (이 사용자 것만: 저장 항목 · 노트 개수 · 발표별 최근 분석 개수 · 진행 중 분석).
 //   근거 칩·참고 슬라이드는 발표 상세의 그 쪽으로 간다 (…/talk/<id>/slides?slide=n).
-// - 휴대폰은 머리줄에 계정 메뉴가 없으므로 계정(학회 바꾸기 · 참가 코드로 입장 · 관리 · 로그아웃)을 이 화면에 둔다.
+// - 휴대폰은 머리줄에 계정 메뉴가 없으므로 계정(화면 테마 · 학회 바꾸기 · 참가 코드로 입장 · 관리 · 로그아웃)을 이 화면에 둔다.
 import "./research.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
@@ -15,6 +15,7 @@ import { Ico, Mark, RealBadge, isReal } from "./ui/index.js";
 // 사실·AI 제안 표시 말은 발표 상세와 같은 것을 쓴다 (D19 소제목 · D40 근거 부족 이유)
 import { KIND_NAME, weakReason } from "./talk/format.js";
 import { PRIVACY_LINE } from "./ProfileDialog.jsx";
+import { THEME_MODES, setThemeMode, useThemeMode } from "./ui/themeMode.js";
 
 /**
  * 내 연구 데이터 (내 일정도 같이 씀). 화면을 열 때마다 새로 읽는다.
@@ -48,6 +49,7 @@ export default function Research(ctx) {
   const { me, profile, openProfile, logout, isOrganizer, base, slug, talks, isPhone, notify } = ctx;
   const { data, error, loading, reload, update } = useMyResearch(slug);
   const [filter, setFilter] = useState("all");
+  const theme = useThemeMode();
   const savedHead = useRef(null);
 
   const titleOf = (id) => talks[id]?.title || data?.talks?.[id]?.title || `발표 ${id}`;
@@ -116,6 +118,12 @@ export default function Research(ctx) {
     <section className="res-card res-acct" aria-labelledby="res-acct-h">
       <h2 id="res-acct-h" className="v4-t-section">계정</h2>
       <p className="res-who">{me.name} · <span className="v4-t-meta v4-ink2">{me.email}</span></p>
+      <div className="res-theme">
+        <span className="v4-t-meta v4-ink2" aria-hidden="true">화면</span>
+        <SegmentedControl label="화면 테마" value={theme} onChange={setThemeMode} size={isPhone ? "md" : "sm"}>
+          {THEME_MODES.map(([v, l]) => <SegmentedControlItem key={v} value={v} label={l} />)}
+        </SegmentedControl>
+      </div>
       <div className="res-acts">
         <Button variant="ghost" label="학회 바꾸기" href="#/" />
         <Button variant="ghost" label="참가 코드로 입장" href="#/?join=1" />

@@ -18,7 +18,7 @@ import {
   buildSlots, currentSlot, fmtDay, fmtIn, fmtRange, focusSlot, hhmm, isEnded, isLive, minutesUntil, nextSlot, sameDay, tsAbs,
 } from "./now.js";
 import {
-  Chip, FictionTag, Ico, Mark, NowChip, RealBadge, RecMark, RoomBadge, TalkMarks, availability, isReal, roomLabel, talkAria,
+  Chip, FictionTag, Ico, Mark, NowChip, RealBadge, RecMark, RoomBadge, RoomTrack, TalkMarks, availability, isReal, roomLabel, talkAria,
 } from "./ui/index.js";
 import Recs from "./Recs.jsx";
 import "./home.css";
@@ -435,7 +435,7 @@ function RoomTable({ ctx, idp }) {
               <tr key={r.id}>
                 <th scope="row">
                   <b>{r.name || `${r.code}호`}{r.floor ? ` · ${r.floor}` : ""}</b>
-                  <span className="v4-t-meta v4-ink2 home-rt-track">{realRoom(r) ? <RealBadge /> : r.track}</span>
+                  <RoomTrack track={r.track} real={realRoom(r)} className="v4-t-meta v4-ink2 home-rt-track" />
                 </th>
                 {cols.map((s) => {
                   const t = b.talkAt(r, s, s === b.cur);

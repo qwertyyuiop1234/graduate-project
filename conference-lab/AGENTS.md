@@ -175,6 +175,7 @@ conference-lab/
   - 개발 서버 (목업 v3 ↔ DB): `UV_PROJECT_ENVIRONMENT=.venv.nosync uv run uvicorn conflab_api.app:app --reload --port 8000`
   - 테스트: `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run pytest -q`
   - 실제 공개 발표 데모 1건: prototype에서 `make demo` → `uv run python -m conflab_api.real_demo data.nosync/conflab.db data.nosync/real_demo_pack.json` (105호 "실제 자료 데모", 화면에 "실제 공개 발표자료 · 실제 파이프라인 결과")
+  - 실제 프로그램: `uv run python -m conflab_api.real_demo data.nosync/conflab.db --program data.nosync/real_packs` (101·102호 20칸을 공개 덱 20개로 같은 칸·같은 ID에 바꿈, 103·104호는 가상. 덱 배치는 `real_demo.PROGRAM`, 묶음 만드는 법은 `frontend/README.md` '실제 프로그램')
 - 웹 (React, `frontend/`): `npm install` → `npm run dev` (http://localhost:5173/app/, API는 :8000 프록시) / `npm run build` → FastAPI가 `/app/`에서 제공. 자세한 내용은 `frontend/README.md`
   - 주소: `#/` 내 학회 목록(새 학회·참가 코드) → `#/c/<slug>/` 시간표 · `mine` · `talk/<id>` · `admin/<members|schedule|info>`
   - 주최자 관리 화면(데모): 학회 생성·정보, 멤버 추가(새 계정은 임시 비밀번호)·역할(주최자/발표자/참가자)·내보내기·CSV, 호실·세션·발표·공통 일정 편집과 삭제(미리 보기), 참가 코드. 설계: `docs/superpowers/specs/2026-11-17-admin-page-design.md`, 삭제·응답 형식 결정: `docs/adr-002-admin-hard-delete.md`
