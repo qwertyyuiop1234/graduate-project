@@ -68,6 +68,7 @@ def list_members(conn: sqlite3.Connection, conference_id: int) -> list[dict]:
         " JOIN user u ON u.id = m.user_id WHERE m.conference_id = ? GROUP BY u.id ORDER BY u.name, u.email",
         (conference_id,))
     for r in rows:
+        r["can_reissue_password"] = can_reissue_password(conn, conference_id, r["id"])
         r["roles"] = sorted(r.pop("role_csv").split(","))
         r["role"] = _main_role(r["roles"])
         r["talk_ids"] = [t["talk_id"] for t in _q.many(
@@ -91,6 +92,7 @@ def add_member(conn: sqlite3.Connection, actor_id: int, conference_id: int, *, e
     if user is None:
         temp_password = _random(_PASSWORD_ALPHABET, TEMP_PASSWORD_LENGTH)
         user_id = auth.register(conn, email, name, temp_password)["id"]
+        _q.run(conn, "INSERT INTO invited_account(user_id, conference_id) VALUES (?, ?)", (user_id, conference_id))
     else:
         user_id = user["id"]
         if _roles(conn, conference_id, user_id):
@@ -126,12 +128,32 @@ def remove_member(conn: sqlite3.Connection, actor_id: int, conference_id: int, u
 
 
 def _csv_rows(text: str) -> list[dict]:
-    reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
-    header = [h.strip().lower() for h in (reader.fieldnames or [])]
-    if header != CSV_HEADER:
-        raise ValidationError(f"CSV header must be {','.join(CSV_HEADER)}")
-    reader.fieldnames = header
-    return [{k: (v or "").strip() for k, v in row.items() if k in CSV_HEADER} for row in reader]
+    reader = csv.reader(io.StringIO(text.lstrip("\ufeff")), strict=True)
+    rows = []
+    first = True
+    try:
+        while True:
+            line = reader.line_num + 1
+            try:
+                cells = next(reader)
+            except StopIteration:
+                break
+            if not cells or (len(cells) == 1 and not cells[0].strip()):
+                continue
+            cells = [cell.strip() for cell in cells]
+            if first and [cell.lower() for cell in cells] == CSV_HEADER:
+                first = False
+                continue
+            first = False
+            if len(cells) not in (2, 3):
+                raise ValidationError(f"{line}행: 이메일, 이름, role 순서로 2~3개 값을 입력하세요.")
+            role = cells[2] if len(cells) == 3 else ""
+            if not role or role.lower() == "null":
+                role = "attendee"
+            rows.append({"email": cells[0], "name": cells[1], "role": role, "line": line})
+    except csv.Error:
+        raise ValidationError(f"{reader.line_num}행: CSV 따옴표 형식을 확인하세요.") from None
+    return rows
 
 
 def import_csv(conn: sqlite3.Connection, actor_id: int, conference_id: int, text: str) -> list[dict]:
@@ -142,7 +164,8 @@ def import_csv(conn: sqlite3.Connection, actor_id: int, conference_id: int, text
     if not rows:
         raise ValidationError("CSV has no rows")
     errors, seen = [], set()
-    for line, row in enumerate(rows, start=2):  # 1행은 헤더
+    for row in rows:
+        line = row["line"]
         email = row["email"].lower()
         problems = []
         if "@" not in email or email.startswith("@") or email.endswith("@"):
@@ -200,3 +223,26 @@ def join_by_code(conn: sqlite3.Connection, user_id: int, code: str) -> dict:
         _q.run(conn, "INSERT INTO conference_member(conference_id, user_id, role) VALUES (?, ?, 'attendee')",
                (conf["id"], user_id))
     return get_conference(conn, conf["id"])
+
+
+def can_reissue_password(conn: sqlite3.Connection, conference_id: int, user_id: int) -> bool:
+    """Never reset a pre-existing account or one used by another conference."""
+    return bool(_q.one(conn, "SELECT 1 AS ok FROM invited_account WHERE user_id = ? AND conference_id = ?",
+                       (user_id, conference_id))) and not _q.one(
+        conn, "SELECT 1 AS blocked FROM conference_member WHERE user_id = ?"
+              " AND (conference_id != ? OR role IN ('organizer', 'host'))", (user_id, conference_id))
+
+
+def prepare_invitation(conn: sqlite3.Connection, actor_id: int, conference_id: int, user_id: int,
+                       reset_password: bool = False) -> dict:
+    auth.require_role(conn, actor_id, conference_id, "organizer")
+    roles = _roles(conn, conference_id, user_id)
+    if not roles:
+        raise NotFound("member")
+    password = None
+    if reset_password:
+        if actor_id == user_id or not can_reissue_password(conn, conference_id, user_id):
+            raise Conflict("이 계정은 비밀번호를 재발급할 수 없어요. 기존 비밀번호로 안내 메일만 보낼 수 있어요.")
+        password = _random(_PASSWORD_ALPHABET, TEMP_PASSWORD_LENGTH)
+        _q.run(conn, "UPDATE user SET password_hash = ? WHERE id = ?", (auth.hash_password(password), user_id))
+    return {"user": auth.get_user(conn, user_id), "role": _main_role(list(roles)), "temp_password": password}

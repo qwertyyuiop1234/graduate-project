@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -1003,7 +1004,7 @@ def add_worker_parser(sub) -> None:
     from .llm import GEMINI_MODEL
 
     w = sub.add_parser("worker", help="웹 실시간 AI 작업자: 분석·요약·추천 작업을 처리 (GEMINI_API_KEY 필요)")
-    w.add_argument("--db", type=Path, default=DEFAULT_DB, help="백엔드 SQLite (API 서버와 같은 파일)")
+    w.add_argument("--db", type=Path, default=Path(os.environ.get("CONFLAB_DB") or DEFAULT_DB), help="백엔드 SQLite (API 서버와 같은 파일)")
     w.add_argument("--gen-mode", choices=("a", "b"), default="b",
                    help="a = 검색한 슬라이드만, b = 덱 전체 + 검색 힌트 (기본, 중간보고 데모와 같음)")
     w.add_argument("--top-k", type=int, default=8, help="검색 상위 슬라이드 수 (a: 넣을 슬라이드, b: 인용 후보 힌트)")

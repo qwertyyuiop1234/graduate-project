@@ -341,3 +341,19 @@ details.loc > :last-child { margin-bottom: 14px; }
 .progress .steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; font-size: 13px; color: var(--muted); }
 .progress .steps span { padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; }
 .progress .steps span.on { color: var(--accent); border-color: var(--accent); font-weight: 700; }
+
+.mail-check { display: flex; align-items: center; gap: 8px; }
+
+/* Compact member search beside the list heading. */
+.member-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.member-heading h2 { margin: 0; white-space: nowrap; }
+.member-filters { display: flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; }
+.member-filters input, .member-filters select { min-width: 0; min-height: 32px; padding: 5px 8px; font-size: 12px; background: transparent; }
+.member-filters input { width: 200px; }
+.member-filters select { width: 110px; }
+.member-filters .btn { min-height: 32px; padding: 4px 6px; font-size: 12px; }
+@media (max-width: 540px) {
+  .member-filters { width: 100%; }
+  .member-filters input { flex: 1; width: 0; }
+  .member-filters select { width: 100px; }
+}

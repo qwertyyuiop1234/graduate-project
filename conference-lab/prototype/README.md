@@ -1,5 +1,7 @@
 # prototype — 1단계 파이프라인
 
+개인 키·메일·DB 설정은 저장소 루트 `.env`로 관리합니다. 팀 설정과 실행 명령: [환경 설정 안내](../docs/environment-setup.md). API는 `python3 conference-lab/run.py api`, 작업자는 `python3 conference-lab/run.py worker`를 저장소 루트에서 실행합니다.
+
 명세: `../docs/prototype-spec.md`. 주차 계획: `../docs/midterm-plan.md` §4.
 
 지금 있는 것:

@@ -211,3 +211,20 @@ def test_schedule_covers_all_days(world):
     sched = conference.schedule(world.conn, world.conf)
     names = [s["name"] for r in sched["rooms"] for s in r["sessions"]]
     assert "둘째 날" in names and sched["conference"]["id"] == world.conf
+
+
+@pytest.mark.parametrize("header", ["", "\ufeffemail,name,role\n"])
+def test_csv_optional_header_and_default_roles(world, header):
+    text = header + 'a@example.com,가\nb@example.com,나,\nc@example.com,다, null \nd@example.com,"이름, 쉼표",speaker\n'
+    result = members.import_csv(world.conn, world.u['org'], world.conf, text)
+    assert [r['role'] for r in result] == ['attendee', 'attendee', 'attendee', 'speaker']
+    assert result[-1]['name'] == '이름, 쉼표'
+
+
+def test_headerless_csv_error_line_and_atomic_validation(world):
+    with pytest.raises(ValidationError, match='3행'):
+        members.import_csv(world.conn, world.u['org'], world.conf,
+                           '\na@example.com,가\nb@example.com,나,invalid\n')
+    assert world.conn.execute("SELECT id FROM user WHERE email='a@example.com'").fetchone() is None
+    with pytest.raises(ValidationError, match='1행'):
+        members.import_csv(world.conn, world.u['org'], world.conf, 'a@example.com,가,speaker,extra')
