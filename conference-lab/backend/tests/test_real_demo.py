@@ -113,6 +113,21 @@ def test_gate_refuses_when_ai_not_allowed(seeded):
     assert demo_talk(c)["ai_reason"] == "ai_not_allowed"
 
 
+def test_real_slides_without_prepared_result_do_not_create_mock_analysis(seeded):
+    path, pack_path, _ = seeded
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+    del pack["analysis"]
+    pack["ai_processing"] = "allowed"
+    pack_path.write_text(json.dumps(pack), encoding="utf-8")
+    assert real_demo.main([str(path), str(pack_path)]) == 0
+    c = client()
+    url = f"/api/talks/{demo_talk(c)['id']}"
+    assert c.get(url).json()["has_prepared_analysis"] is False
+    r = c.post(f"{url}/analysis", json={"live": False})
+    assert r.status_code == 503 and "미리 만든 분석 결과가 없습니다" in r.json()["detail"]
+    assert c.get(url).json()["analysis"] is None
+
+
 def test_slide_image_permission_and_path_guard(seeded):
     path, pack_path, root = seeded
     real_demo.main([str(path), str(pack_path)])
@@ -222,6 +237,11 @@ def write_program(tmp_path, root, skip=()):
             continue
         pack = make_pack(root / d / "pages")
         pack["talk"]["title"] = f"Real {d}"
+        pack["talk"]["source_url"] = f"https://example.org/{d}.pdf"
+        if d in real_demo.program_decks(expansion_only=True):
+            pack["label"] = "실제 공개 발표자료"
+            pack["ai_processing"] = "not_allowed"
+            del pack["analysis"]
         (out / f"{d}.json").write_text(json.dumps(pack, ensure_ascii=False), encoding="utf-8")
     return out
 
@@ -231,7 +251,7 @@ def all_talks(c):
     return {r["code"]: [(s["name"], x) for s in r["sessions"] for x in s["talks"]] for r in rooms}
 
 
-def test_program_replaces_rooms_101_102_in_place(seeded, tmp_path):
+def test_program_expands_seed_in_place(seeded, tmp_path):
     path, pack_path, root = seeded
     conn = open_db(path)
     ids = {r["title"]: r["id"] for r in conn.execute("SELECT id, title FROM talk")}
@@ -243,12 +263,18 @@ def test_program_replaces_rooms_101_102_in_place(seeded, tmp_path):
     assert real_demo.main([str(path), "--program", str(packs)]) == 0  # 다시 해도 같다
     c = client()
     rooms = all_talks(c)
-    assert "105" not in rooms  # 105호 1건은 프로그램과 겹치므로 지움
+    assert list(rooms) == ["101", "102", "103", "104", "105"]
     real = [x for code in ("101", "102") for _, x in rooms[code]]
     assert len(real) == 20 and all(x["demo_label"] == LABEL for x in real)
     assert [x["title"] for _, x in rooms["101"][:5]] == [f"Real {d}" for d in real_demo.PROGRAM[0][4]]
     assert rooms["101"][0][0] == "KV cache 재사용" and rooms["102"][-1][0] == "배치 · 캐시 시스템"
-    assert not any(x.get("demo_label") for code in ("103", "104") for _, x in rooms[code])  # 주제가 다른 방은 가상 그대로
+    assert {x["id"] for talks in rooms.values() for _, x in talks} == set(ids.values())
+    for code, n in (("103", 7), ("104", 7), ("105", 6)):
+        assert len(rooms[code]) == n
+        assert len({name for name, _ in rooms[code]}) == 3
+        assert all(x["demo_label"] == "실제 공개 발표자료" for _, x in rooms[code])
+        assert all(x["ai_reason"] == "ai_not_allowed" and not x["no_material"] for _, x in rooms[code])
+    assert real_demo.main([str(path), str(pack_path)]) == 2  # 105호는 VLM 프로그램에 배정됨
     assert rooms["101"][0][1]["id"] == main_id  # 같은 칸, 같은 ID
     # 내 일정은 남고, 가상 슬라이드에 달았던 노트는 지워진다
     mine = c.get(f"/api/conferences/{SLUG}/mine").json()
@@ -257,10 +283,36 @@ def test_program_replaces_rooms_101_102_in_place(seeded, tmp_path):
     assert detail["memo"] in (None, "") and not detail["notes"] and len(detail["slides"]) == 3
     a = c.post(f"/api/talks/{main_id}/analysis", json={}).json()
     assert a["model_id"] == "gemini-3.8-flash"  # 미리 만든 실제 결과
-    # 화면 예시(AI 비허용·추출 실패·자료 없음)는 가상 104호에 남는다
-    t104 = {x["id"]: x for _, x in rooms["104"]}
-    assert any(x["ai_reason"] == "ai_not_allowed" for x in t104.values())
-    assert any(x["no_material"] for x in t104.values())
+    talk104 = rooms["104"][0][1]["id"]
+    detail104 = c.get(f"/api/talks/{talk104}").json()
+    assert len(detail104["slides"]) == 3 and detail104["summary"] is None and detail104["analysis"] is None
+    assert c.get(detail104["slides"][0]["image_url"]).status_code == 200
+    assert c.post(f"/api/talks/{talk104}/analysis", json={}).status_code == 409
+
+
+def test_expansion_requires_original_and_keeps_existing_material_and_notes(seeded, tmp_path, monkeypatch):
+    path, pack_path, root = seeded
+    packs = write_program(tmp_path, root)
+    expand = [str(path), "--program", str(packs), "--expansion-only"]
+    assert real_demo.main(expand) == 2
+    with monkeypatch.context() as old:
+        old.setattr(real_demo, "PROGRAM", real_demo.PROGRAM[:4])
+        assert real_demo.main([str(path), "--program", str(packs)]) == 0
+    assert real_demo.main([str(path), str(pack_path)]) == 0
+    c = client()
+    before = all_talks(c)
+    talk_id = before["101"][0][1]["id"]
+    c.put(f"/api/talks/{talk_id}/notes", json={"body": "기존 실제 발표 노트"})
+    original = c.get(f"/api/talks/{talk_id}").json()
+    assert real_demo.main(expand) == 0
+    after = all_talks(c)
+    assert all(after[code] == before[code] for code in ("101", "102"))
+    assert c.get(f"/api/talks/{talk_id}").json() == original
+    added_id = after["105"][0][1]["id"]
+    c.put(f"/api/talks/{added_id}/notes", json={"body": "새 실제 발표 노트"})
+    added = c.get(f"/api/talks/{added_id}").json()
+    assert real_demo.main(expand) == 0
+    assert c.get(f"/api/talks/{added_id}").json() == added
 
 
 def test_program_needs_every_pack(seeded, tmp_path):

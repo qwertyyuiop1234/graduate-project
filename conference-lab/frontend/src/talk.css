@@ -256,7 +256,8 @@
 /* 이전·다음 · 썸네일 · 범례 */
 .talk-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .talk-pager-n { font-size: 13px; font-weight: 600; color: var(--v4-ink-2); }
-.talk-thumbs { list-style: none; margin: 0; padding: 2px 2px 4px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; }
+.talk-thumbs { list-style: none; margin: 0; padding: 2px 2px 4px; display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: thin;
+  overscroll-behavior-x: contain; min-width: 0; }
 .talk-thumbs li { flex: none; }
 .talk-thumb { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 52px; min-height: 44px; padding: 0; border: 0;
   background: none; font: inherit; color: var(--v4-ink); cursor: pointer; border-radius: 8px; }
@@ -338,7 +339,6 @@
 .talk-left { position: sticky; top: calc(var(--v4-header-desk) + 16px); max-height: calc(100vh - var(--v4-header-desk) - 24px); overflow-y: auto;
   display: flex; flex-direction: column; gap: 12px; padding: 2px 4px 16px 2px; margin: -2px -4px 0 -2px; scrollbar-width: thin; }
 .talk-right { display: flex; flex-direction: column; min-width: 0; }
-.talk-left .talk-thumbs { flex-wrap: wrap; overflow: visible; }
 
 /* 데스크톱 뷰어 위 띠 ('사실 1의 근거 보는 중' / 'AI 제안 참고 슬라이드 보는 중 · 검증 안 함') */
 .talk-band { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--v4-line-strong);

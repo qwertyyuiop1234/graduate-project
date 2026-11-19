@@ -434,6 +434,9 @@ export function LinkPanel({ p }) {
   if (p.blocked) return <Unavail blocked={p.blocked} isPhone={p.isPhone} goSlides={p.goSlides} />;
   if (p.result) return <Result p={p} />;
   if (p.running) return <Running step={p.step} />;
+  if (!p.live && isReal(p.t) && !p.d.has_prepared_analysis) {
+    return <Notice icon="na">미리 만든 분석 결과가 없습니다. 실시간 AI가 켜지면 분석할 수 있습니다.</Notice>;
+  }
   if (p.runError) return <Failed p={p} />;
   return <RunPanel p={p} />;
 }

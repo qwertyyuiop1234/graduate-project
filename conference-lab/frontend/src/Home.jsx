@@ -72,7 +72,7 @@ function useLinkStates(talks, ctx) {
           loading: false, error: false,
           notes: Object.values(d.notes || {}).filter((v) => String(v || "").trim()).length + (String(d.memo || "").trim() ? 1 : 0),
           result: d.analysis ? { facts: items.filter((i) => i.kind === "fact").length, ai: items.filter((i) => i.kind !== "fact").length } : null,
-          job, step: job ? job.step : null, live: !!d.live_ai,
+          job, step: job ? job.step : null, live: !!d.live_ai, prepared: d.has_prepared_analysis,
         });
         if (job) follow(t, job);
       } catch {
@@ -111,7 +111,10 @@ function linkState(t, s) {
   if (s.error) return { text: "", tab: "link" };
   if (s.job) return { text: s.step ? `${s.step} 중` : "분석 대기 중", tab: "link", busy: true };
   if (s.result) return { text: `결과 있음 · 사실 ${s.result.facts} · AI 제안 ${s.result.ai}`, tab: "link" };
-  if (!s.live) return { text: `실시간 분석 꺼짐 · ${isReal(t) ? "미리 만든 결과 보기" : "예시 결과 보기"}`, tab: "link" };
+  if (!s.live) {
+    const action = isReal(t) ? (s.prepared ? "미리 만든 결과 보기" : "미리 만든 결과 없음") : "예시 결과 보기";
+    return { text: `실시간 분석 꺼짐 · ${action}`, tab: "link" };
+  }
   return { text: "연결 안 함", tab: "link" };
 }
 

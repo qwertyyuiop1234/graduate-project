@@ -1,5 +1,5 @@
 // 슬라이드 보기 조각: 16:9 슬라이드 · 원문 텍스트(인용 강조) · 이전/다음 · 썸네일 줄과 범례 (§3.4.6, D22)
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Ico } from "../ui/index.js";
 import { findQuote } from "./format.js";
@@ -150,6 +150,16 @@ const MARK = {
  * @param {(n:number)=>string[]} props.marksOf 쪽 번호 → ["ok","weak","note","fail"] 중 해당하는 것
  */
 export function Thumbs({ slides, cur, go, marksOf }) {
+  const list = useRef(null);
+  // 한 줄 가로 스크롤이라 지금 쪽이 밖에 있으면 줄 안에서만 보이게 옮긴다 (페이지는 스크롤하지 않음)
+  useEffect(() => {
+    const box = list.current;
+    const el = box?.children[cur - 1];
+    if (!el) return;
+    const left = el.offsetLeft - box.offsetLeft;
+    if (left < box.scrollLeft) box.scrollLeft = left;
+    else if (left + el.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = left + el.offsetWidth - box.clientWidth;
+  }, [cur]);
   const all = new Set();
   const rows = slides.map((s, i) => {
     const n = i + 1;
@@ -168,7 +178,7 @@ export function Thumbs({ slides, cur, go, marksOf }) {
   const keys = ["ok", "weak", "note", "fail"].filter((k) => all.has(k));
   return (
     <>
-      <ul className="talk-thumbs" aria-label="슬라이드 목록">{rows}</ul>
+      <ul ref={list} className="talk-thumbs" aria-label="슬라이드 목록">{rows}</ul>
       {keys.length > 0 && (
         <p className="talk-legend">
           {keys.map((k, i) => (

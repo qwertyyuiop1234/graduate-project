@@ -661,17 +661,19 @@ function Grid({ ctx, timeline, rooms, clock, filter, room, tall, day }) {
 
 function Cell({ t, ctx, clock, dim }) {
   const ended = isEnded(t, clock);
-  const st = ctx.saved.get(t.id);
   const sp = speakerLabel(t);
+  // 링크 안에 버튼을 둘 수 없으므로 별(내 일정 추가·상태)은 링크 옆 형제로 두고 칸 오른쪽 위에 겹쳐 놓는다
   return (
-    <a className={`tt-cell ${ended ? "is-past" : ""} ${dim ? "is-dim" : ""}`} href={`${ctx.base}/talk/${t.id}`} id={`tt-c-${t.id}`}
-      aria-label={rowName(t, ctx, ended)}>
-      <span className="tt-cttl">{t.title}</span>
-      {sp && <span className="tt-csp">{sp}</span>}
-      <span className="tt-cmk">
-        {st === "attend" && <span className="tt-cstar"><Ico name="star" /></span>}
-        <TalkMarks talk={t} srPositive={false} />
-      </span>
-    </a>
+    <div className={`tt-cwrap ${dim ? "is-dim" : ""}`}>
+      <a className={`tt-cell ${ended ? "is-past" : ""} ${dim ? "is-dim" : ""}`} href={`${ctx.base}/talk/${t.id}`} id={`tt-c-${t.id}`}
+        aria-label={rowName(t, ctx, ended)}>
+        <span className="tt-cttl">{t.title}</span>
+        {sp && <span className="tt-csp">{sp}</span>}
+        <span className="tt-cmk">
+          <TalkMarks talk={t} srPositive={false} />
+        </span>
+      </a>
+      <Star talk={t} className="tt-cstarbtn" />
+    </div>
   );
 }

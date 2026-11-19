@@ -64,7 +64,7 @@ npm run build    # dist/ → FastAPI가 http://localhost:8000/app/ 에서 내보
 
 ```bash
 # 1) API :8000 (이 worktree). 처음이거나 다시 만들 때만 앞 두 줄 (--force는 있던 DB를 지움):
-#    가상 학회(seed) → 101·102호 20칸을 실제 공개 발표 20개로 (아래 '실제 프로그램')
+#    가상 학회(seed) → 101~105호를 실제 공개 발표 40개로 (아래 '실제 프로그램')
 cd ~/dev/conflab-ui-v4/conference-lab/backend
 .venv.nosync/bin/python -m conflab_db.seed data.nosync/conflab.db --force
 .venv.nosync/bin/python -m conflab_api.real_demo data.nosync/conflab.db --program data.nosync/real_packs
@@ -87,13 +87,11 @@ cd "$HOME/Library/Mobile Documents/com~apple~CloudDocs/computer_science/3/2/졸�
 - 2026-11-18 실제 Gemini(`gemini-3.8-flash`)로 확인: 분석 1–2분, 요약 약 20초, 추천 2–5분 (처음 실행은 임베딩 캐시를 만들어 더 느림).
   MiniCheck는 영어 판정기라 한국어 가상 자료의 사실은 '근거 부족 · 한국어 자료라 의미 검사 못 함'으로, 영어 실제 공개 발표(101·102호)는 '인용 확인됨'으로 나온다.
 
-### 실제 프로그램 (101·102호 = 실제 공개 발표 20개)
+### 실제 프로그램
 
-- 수집한 공개 덱 20개(`eval/decks.tsv`, 모두 AI 처리 허용)가 모두 KV cache·LLM 서빙 주제라, 주제가 맞는 101·102호 세션 4개(20칸)만 바꾼다.
-  103호(다국어)·104호(대화·음성)는 가상 그대로이고, 화면 예시(AI 처리 비허용 104-a2 · 추출 실패 104-a1 5쪽 · 자료 없음 104-p3)도 104호에 있다.
-  어느 덱이 어느 칸에 가는지는 `backend/conflab_api/real_demo.py`의 `PROGRAM`.
-- 바뀐 발표는 같은 칸·같은 ID를 쓰므로 내 일정은 남고, 가상 슬라이드에 달린 노트·분석·요약은 지운다. 제목·초록·슬라이드는 실제 것, 발표자는 'FAST '26 발표'처럼 학회 이름만.
-- 발표마다 미리 만든 결과가 있다: 테스트 프로필 p00 기준 `ours_b` 분석 1회 + MiniCheck 검증 + 자료 기반 요약 (`gemini-3.8-flash`).
+- `backend/conflab_api/real_demo.py`의 `PROGRAM`은 101·102호의 기존 20개와 103호 ML 7개, 104호 NLP 7개, 105호 VLM 6개를 배치한다. 학회는 가상 데모이며 실제 발표는 개별 배지로 표시한다.
+- 기존 발표 ID를 다시 써서 내 일정을 유지한다. 일부 103·104호 슬롯은 105호로 이동하고, 교체되는 가상 자료의 노트·분석·요약은 정리한다.
+- 기존 101·102호 묶음은 테스트 프로필 p00 기준 `ours_b` 분석 1회, MiniCheck 검증, 자료 기반 요약을 포함한다 (`gemini-3.8-flash`).
   CacheSlide·EPIC·KVLink는 중간 실험 결과, 나머지 17개는 2026-11-19에 만든 것 (`prototype/data.nosync/demo_program/`, 실험 결과와 섞이지 않게 따로 둠).
 - 묶음(`backend/data.nosync/real_packs/<deck>.json`, 덱 글자가 들어 있어 커밋하지 않음)은 원래 폴더의 prototype에서 만든다 (LLM 호출 없음):
 
@@ -102,12 +100,15 @@ cd "$HOME/Library/Mobile Documents/com~apple~CloudDocs/computer_science/3/2/졸�
 OUT=~/dev/conflab-ui-v4/conference-lab/backend/data.nosync/real_packs; D=data.nosync/demo_program
 for d in cacheslide-fast26 epic-icml25 kvlink-neurips25; do
   UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab export-demo --deck $d --out $OUT/$d.json; done
-for d in $(cut -f1 ../eval/decks.tsv | tail -n +2 | grep -vE '^(cacheslide-fast26|epic-icml25|kvlink-neurips25)$'); do
+for d in $(awk -F '\t' 'NR > 1 && $4 != "demo" {print $1}' ../eval/decks.tsv | grep -vE '^(cacheslide-fast26|epic-icml25|kvlink-neurips25)$'); do
   UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab export-demo --deck $d --analyses $D/analyses \
     --verified $D/verified --summaries $D/summaries --out $OUT/$d.json; done
 ```
 
-- 묶음이 하나라도 없으면 `--program`은 아무것도 바꾸지 않는다 (실제·가상이 섞인 세션을 만들지 않음). 예전 방식(105호에 CacheSlide 1건, `real_demo <db> <pack>`)도 그대로 쓸 수 있고, E2E는 그 방식으로 돈다.
+- 신규 덱은 원본·추출 결과를 `data.nosync` 아래에 두고 `export-demo --slides-only --manifest <수집 매니페스트> --extracted <추출 폴더> --deck <덱 ID> --out <팩 폴더>/<덱 ID>.json`으로 묶는다. 신규 덱의 AI 처리 정책은 `eval/decks.tsv`에서 가져온다.
+- 기존 사전 분석 파일이 없는 환경에서는 `export-demo --without-analysis --manifest <수집 매니페스트> --abstracts <초록 폴더>`와 같은 덱·추출·출력 인자로 슬라이드와 수집한 초록을 복원한다. 실시간 AI가 꺼져 있고 사전 결과가 없는 실제 발표에는 분석 결과 없음이 표시된다.
+- 새 시드에는 40개 묶음으로 `--program`을 실행한다. 101·102호가 이미 실제 프로그램인 DB에는 신규 묶음 20개와 `--program <팩 폴더> --expansion-only`를 사용한다. 필요한 팩이 누락되면 DB를 변경하지 않는다.
+- 단일 팩 모드는 105호가 VLM으로 배정되기 전에 쓸 수 있다. 프로그램 확장 시 단일 팩 세션을 정리한 뒤 105호를 VLM에 배정한다.
 
 - 예전: http://localhost:5173/app/ · 새: http://localhost:5174/app/ (가상 계정 `attendee@example.com` / `seed-password`)
 - 실제 공개 발표의 슬라이드 그림은 원래 폴더의 `prototype/data.nosync/extracted`에만 있어서 `CONFLAB_IMAGE_ROOT`로 가리킨다 (없으면 추출 텍스트로 대신 보임).

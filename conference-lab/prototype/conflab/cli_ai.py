@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -603,7 +604,7 @@ def add_eval_parsers(sub) -> None:
     bu.set_defaults(func=cmd_burden)
 
 
-def build_demo_pack(profile: dict, record: dict, deck, slides: list[dict], abstract: str, manifest_rec: dict | None,
+def build_demo_pack(profile: dict | None, record: dict | None, deck, slides: list[dict], abstract: str, manifest_rec: dict | None,
                     extracted: Path, label: str) -> dict:
     """백엔드(conflab_api.real_demo)가 읽는 데모 묶음. 페이지 번호 기준."""
     page_of = {s["slide_id"]: s["index"] for s in slides}
@@ -615,6 +616,17 @@ def build_demo_pack(profile: dict, record: dict, deck, slides: list[dict], abstr
         pack_slides.append({"page_no": s["index"], "extraction_failed": s.get("status") == "extraction_failed",
                             "image_path": str((extracted / s["deck_id"] / s["image"]).resolve()) if s.get("image") else None,
                             "parts": parts})
+    slides_info = (manifest_rec or {}).get("slides", {})
+    pack = {
+        "label": label,
+        "talk": {"title": deck.title, "subtitle": f"{deck.venue} '{str(deck.year)[-2:]} 공개 발표", "abstract": abstract,
+                 "speaker_name": deck.speaker_name or f"{deck.venue} '{str(deck.year)[-2:]} 발표", "source_url": deck.slides_url,
+                 "sha256": slides_info.get("sha256") or "0" * 64},
+        "slides": pack_slides,
+        "ai_processing": deck.ai_processing,
+    }
+    if record is None:
+        return pack
     out = record["output"]
     items = []
     for f in out.get("facts", []):
@@ -624,24 +636,46 @@ def build_demo_pack(profile: dict, record: dict, deck, slides: list[dict], abstr
     for key, kind in (("ideas", "idea"), ("conditions", "condition"), ("follow_ups", "follow_up")):
         for x in out.get(key, []):
             items.append({"kind": kind, "text": x["text"], "pages": [page_of[s] for s in x.get("slide_ids", []) if s in page_of]})
-    slides_info = (manifest_rec or {}).get("slides", {})
-    return {
-        "label": label,
-        "talk": {"title": deck.title, "subtitle": f"{deck.venue} '{str(deck.year)[-2:]} 공개 발표", "abstract": abstract,
-                 "speaker_name": f"{deck.venue} '{str(deck.year)[-2:]} 발표", "source_url": deck.slides_url,
-                 "sha256": slides_info.get("sha256") or "0" * 64},
-        "slides": pack_slides,
-        "analysis": {"model_id": record["model"], "model_version": record.get("model_version"), "created_at": record["created_at"],
-                     "prompt_sha": record["prompt_sha"], "condition": record["condition"], "sample": record["sample"],
-                     "gen_mode": "a" if record["condition"] == "ours_a" else "b", "profile_id": profile["profile_id"],
-                     "profile": {k: profile[k] for k in ("topic", "problem", "keywords")},
-                     "verification": record.get("verification"), "items": items},
+    pack["analysis"] = {
+        "model_id": record["model"], "model_version": record.get("model_version"), "created_at": record["created_at"],
+        "prompt_sha": record["prompt_sha"], "condition": record["condition"], "sample": record["sample"],
+        "gen_mode": "a" if record["condition"] == "ours_a" else "b", "profile_id": profile["profile_id"],
+        "profile": {k: profile[k] for k in ("topic", "problem", "keywords")},
+        "verification": record.get("verification"), "items": items,
     }
+    return pack
 
 
 def cmd_export_demo(args) -> int:
     from .collect import load_decks, load_manifest
     from .extract import load_slides
+
+    decks = {d.deck_id: d for d in load_decks(args.decks)}
+    deck = decks[args.deck]
+    manifest = load_manifest(args.manifest).get(args.deck)
+    slides = load_slides(args.extracted, [args.deck])
+    if args.slides_only or args.without_analysis:
+        source = (manifest or {}).get("slides", {})
+        metadata_path = args.extracted / args.deck / "deck.json"
+        meta = json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.exists() else {}
+        digest = source.get("sha256")
+        if (source.get("status") != "ok" or source.get("url") != deck.slides_url or not digest or not slides
+                or meta.get("sources", {}).get(f"{args.deck}.pdf") != digest or meta.get("slides") != len(slides)):
+            print(f"{args.deck}: collect and extract the registered slides first", file=sys.stderr)
+            return 2
+        abstract = ""
+        if args.without_analysis and deck.abstract_url:
+            info = manifest.get("abstract", {})
+            path = args.abstracts / f"{args.deck}.txt"
+            abstract = path.read_text(encoding="utf-8").strip() if path.exists() else ""
+            if (not abstract or info.get("status") != "ok" or info.get("url") != deck.abstract_url
+                    or info.get("sha256") != hashlib.sha256(abstract.encode("utf-8")).hexdigest()):
+                print(f"{args.deck}: collect the matching abstract first", file=sys.stderr)
+                return 2
+        pack = build_demo_pack(None, None, deck, slides, abstract, manifest, args.extracted, "실제 공개 발표자료")
+        _write_demo_pack(args.out, pack)
+        print(f"pack: {deck.title} · {len(slides)} slides → {args.out}")
+        return 0
 
     profiles = {p["profile_id"]: p for p in (_profiles(args.profiles) or [])}
     if args.profile not in profiles:
@@ -652,31 +686,33 @@ def cmd_export_demo(args) -> int:
     if rec is None or "verification" not in rec:
         print(f"no verified result for {args.profile} {args.deck} {args.condition} s{args.sample} (run analyze + verify)", file=sys.stderr)
         return 2
-    decks = {d.deck_id: d for d in load_decks(args.decks)}
-    deck = decks[args.deck]
     if deck.ai_processing != "allowed":
         print(f"{args.deck}: ai_processing is not allowed", file=sys.stderr)
         return 2
-    ab = paths.ABSTRACT_DIR / f"{args.deck}.txt"
-    pack = build_demo_pack(profiles[args.profile], rec, deck, load_slides(args.extracted, [args.deck]),
-                           ab.read_text(encoding="utf-8").strip() if ab.exists() else "", load_manifest(paths.MANIFEST).get(args.deck),
+    ab = args.abstracts / f"{args.deck}.txt"
+    pack = build_demo_pack(profiles[args.profile], rec, deck, slides,
+                           ab.read_text(encoding="utf-8").strip() if ab.exists() else "", manifest,
                            args.extracted, REAL_NOTE.split(" (")[0])
     summary_path = args.summaries / f"{args.deck}.json"
     if summary_path.exists():  # 자료 기반 요약 (summarize 결과)이 있으면 함께
         sm = json.loads(summary_path.read_text(encoding="utf-8"))
-        page_of = {s["slide_id"]: s["index"] for s in load_slides(args.extracted, [args.deck])}
+        page_of = {s["slide_id"]: s["index"] for s in slides}
         pack["analysis"]["summary"] = {
             "note": sm["note"], "model_id": sm["model"], "created_at": sm["created_at"],
             "sentences": [{"text": x["text"], "evidence_status": x["evidence_status"],
                            "pages": [page_of[e["slide_id"]] for e in x["evidence"] if e["slide_id"] in page_of]}
                           for x in sm["sentences"]]}
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(pack, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    _write_demo_pack(args.out, pack)
     n_f = sum(1 for i in pack["analysis"]["items"] if i["kind"] == "fact")
     print(f"pack: {deck.title} · {len(pack['slides'])} slides · {n_f} facts · model {rec['model']} → {args.out}")
     print("next: cd ../backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab_api.real_demo data.nosync/conflab.db "
           f"{args.out}")
     return 0
+
+
+def _write_demo_pack(path: Path, pack: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(pack, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
 def add_demo_parser(sub) -> None:
@@ -690,6 +726,11 @@ def add_demo_parser(sub) -> None:
     ex.add_argument("--verified", type=Path, default=paths.VERIFIED_DIR)
     ex.add_argument("--extracted", type=Path, default=paths.EXTRACTED_DIR)
     ex.add_argument("--decks", type=Path, default=paths.DECKS_TSV)
+    ex.add_argument("--manifest", type=Path, default=paths.MANIFEST)
+    ex.add_argument("--abstracts", type=Path, default=paths.ABSTRACT_DIR)
+    modes = ex.add_mutually_exclusive_group()
+    modes.add_argument("--slides-only", action="store_true", help="분석·초록 없이 발표 슬라이드만 묶기")
+    modes.add_argument("--without-analysis", action="store_true", help="분석 없이 발표 슬라이드와 수집한 초록을 묶기")
     ex.add_argument("--summaries", type=Path, default=paths.ANALYSES_DIR.parent / "summaries")
     ex.add_argument("--out", type=Path, default=paths.LAB_DIR / "backend" / "data.nosync" / "real_demo_pack.json")
     ex.set_defaults(func=cmd_export_demo)

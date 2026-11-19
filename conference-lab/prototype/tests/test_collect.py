@@ -108,9 +108,12 @@ def test_repo_deck_list_is_valid():
     from conflab.paths import DECKS_TSV
 
     decks = load_decks(DECKS_TSV)
-    assert 15 <= len(decks) <= 20
-    assert 2 <= sum(d.role == "trap" for d in decks) <= 4
-    assert all(d.abstract_url for d in decks)
+    experiment_decks = [d for d in decks if d.role != "demo"]
+    demo_decks = [d for d in decks if d.role == "demo"]
+    assert len(experiment_decks) == len(demo_decks) == 20
+    assert 2 <= sum(d.role == "trap" for d in experiment_decks) <= 4
+    assert all(d.abstract_url for d in experiment_decks)
+    assert all(d.ai_processing == "not_allowed" and d.license_status and d.speaker_name for d in demo_decks)
 
 
 # ------------------------------------------------------------------ robots·간격

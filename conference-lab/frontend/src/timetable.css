@@ -195,8 +195,9 @@
 .tt-gch b { overflow-wrap: anywhere; }
 .tt-gtime { padding: 10px 6px 10px 10px; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--v4-ink-2); }
 .tt-gc { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 3px; border-left: 1px solid var(--v4-line); }
+.tt-cwrap { position: relative; display: flex; flex: 1 1 auto; min-width: 0; }
 .tt-cell {
-  display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 6px 8px; border-radius: 8px;
+  display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 6px 34px 6px 8px; border-radius: 8px;
   color: var(--v4-ink); text-decoration: none; overflow-wrap: anywhere;
 }
 .tt-cell:focus-visible { outline-offset: -2px; }
@@ -206,9 +207,11 @@
 .tt-cmk { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 2px; }
 .tt-cmk > .v4-marks { display: contents; } /* ★ 옆에 표시가 하나씩 이어지고, 넘치는 것만 다음 줄로 */
 .tt-cmk:empty { display: none; }
-.tt-cstar { display: inline-flex; color: var(--v4-accent); }
+/* 칸 오른쪽 위 별: 저장 안 함 = 빈 별(누르면 참석으로 추가), 저장함 = 파란 별(누르면 상태 메뉴). 목록의 별과 같은 StarButton */
+.tt-cstarbtn.v4-star { position: absolute; top: 0; right: 0; width: 36px; height: 36px; }
+.tt-cwrap.is-dim .tt-cstarbtn:not(.is-on) { color: var(--v4-ink-3); }
 .tt-cell.is-past .tt-cttl, .tt-cell.is-past .tt-csp,
-.tt-cell.is-dim .tt-cttl, .tt-cell.is-dim .tt-csp, .tt-cell.is-dim .v4-mk, .tt-cell.is-dim .tt-cstar { color: var(--v4-ink-3); }
+.tt-cell.is-dim .tt-cttl, .tt-cell.is-dim .tt-csp, .tt-cell.is-dim .v4-mk { color: var(--v4-ink-3); }
 .tt-cell.is-dim .v4-real { border-color: var(--v4-ink-3); color: var(--v4-ink-3); }
 
 .tt-gcommon .tt-gspan {

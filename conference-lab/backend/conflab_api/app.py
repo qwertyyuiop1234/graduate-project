@@ -325,6 +325,7 @@ def talk_detail(talk_id: int, user_id: int = Depends(current_user), conn: sqlite
         "notes": {str(n["page_no"]): n["body"] for n in notes if n["slide_id"] in shown_ids},
         "memo": next((n["body"] for n in notes if n["slide_id"] is None), ""),
         "analysis": _analysis_view(conn, user_id, analysis.latest_analysis(conn, user_id, talk_id)),
+        "has_prepared_analysis": conn.execute("SELECT 1 FROM prepared_analysis WHERE talk_id = ?", (talk_id,)).fetchone() is not None,
         "summary": summary,
         "jobs": {k: jobs.view(jobs.pending(conn, user_id, k, talk_id=talk_id)) for k in ("analysis", "summary")},
         "live_ai": live,
@@ -397,6 +398,7 @@ class AnalysisIn(BaseModel):
 
 LIVE_OFF = "실시간 AI 작업자가 꺼져 있음: 운영자가 작업자(python -m conflab worker)를 켜야 함"
 NO_PROFILE = "연구 프로필을 먼저 입력해 주세요 (상단 ‘연구 프로필’)"
+NO_PREPARED_ANALYSIS = "미리 만든 분석 결과가 없습니다. 실시간 AI가 켜지면 분석할 수 있습니다."
 
 
 def _ai_ready(conn: sqlite3.Connection, user_id: int, talk_id: int, *, shared: bool = False) -> None:
@@ -432,6 +434,8 @@ def run_analysis(talk_id: int, body: AnalysisIn, response: Response, user_id: in
         # 실제 데모 발표는 오프라인 파이프라인 결과, 나머지(가상 발표)는 목업 예시
         analysis_id = real_analysis.run(conn, user_id, t, include_notes=body.include_notes)
         if analysis_id is NotImplemented:
+            if t.get("demo_label"):
+                raise HTTPException(503, NO_PREPARED_ANALYSIS)
             analysis_id = mock_analysis.run(conn, user_id, t, include_notes=body.include_notes)
         if analysis_id is None:
             reason = material.ai_usable_slides(conn, talk_id)["reason"]

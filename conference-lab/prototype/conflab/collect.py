@@ -54,7 +54,7 @@ class DeckSource:
     deck_id: str
     venue: str
     year: int
-    role: str  # candidate | trap
+    role: str  # candidate | trap | demo
     prior_stars: int  # 조사 보고서의 관련도 추정(★). 라벨이 아니다.
     fetch: str  # auto | manual
     license_status: str
@@ -63,6 +63,7 @@ class DeckSource:
     abstract_url: str
     # AI 처리 허용 (AGENTS §4.1·4.2). 열이 없거나 비어 있으면 not_allowed: LLM으로 보내지 않는다.
     ai_processing: str = "not_allowed"
+    speaker_name: str = ""
 
 
 AI_PROCESSING = ("allowed", "not_allowed")
@@ -86,6 +87,7 @@ def load_decks(path: Path) -> list[DeckSource]:
             slides_url=row["slides_url"].strip(),
             abstract_url=row.get("abstract_url", "").strip(),
             ai_processing=(row.get("ai_processing") or "not_allowed").strip(),
+            speaker_name=(row.get("speaker_name") or "").strip(),
         )
         if deck.deck_id in seen:
             raise ValueError(f"duplicate deck_id: {deck.deck_id}")
@@ -93,8 +95,8 @@ def load_decks(path: Path) -> list[DeckSource]:
             raise ValueError(f"{deck.deck_id}: fetch must be auto|manual, got {deck.fetch!r}")
         if deck.ai_processing not in AI_PROCESSING:
             raise ValueError(f"{deck.deck_id}: ai_processing must be allowed|not_allowed, got {deck.ai_processing!r}")
-        if deck.role not in ("candidate", "trap"):
-            raise ValueError(f"{deck.deck_id}: role must be candidate|trap, got {deck.role!r}")
+        if deck.role not in ("candidate", "trap", "demo"):
+            raise ValueError(f"{deck.deck_id}: role must be candidate|trap|demo, got {deck.role!r}")
         if deck.fetch == "auto" and is_blocked(deck.slides_url):
             raise ValueError(f"{deck.deck_id}: {urlsplit(deck.slides_url).hostname} must not be auto-fetched (AGENTS.md §11)")
         seen.add(deck.deck_id)
