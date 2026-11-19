@@ -48,11 +48,11 @@ def _dummy() -> str:
 def register(conn: sqlite3.Connection, email: str, name: str, password: str) -> dict:
     email, name = email.strip(), name.strip()
     if "@" not in email or email.startswith("@") or email.endswith("@"):
-        raise ValidationError("invalid email")
+        raise ValidationError("이메일 형식이 맞지 않음")
     if not name:
-        raise ValidationError("name is required")
+        raise ValidationError("이름을 입력")
     if len(password) < MIN_PASSWORD_LENGTH:
-        raise ValidationError(f"password must be at least {MIN_PASSWORD_LENGTH} characters")
+        raise ValidationError(f"비밀번호는 {MIN_PASSWORD_LENGTH}자 이상")
     user_id = _q.insert(conn, "INSERT INTO user(email, name, password_hash) VALUES (?, ?, ?)",
                         (email, name, hash_password(password)))
     return get_user(conn, user_id)
@@ -82,12 +82,12 @@ def roles_of(conn: sqlite3.Connection, user_id: int | None, conference_id: int) 
 
 def require_role(conn: sqlite3.Connection, user_id: int | None, conference_id: int, *roles: str) -> None:
     if not roles_of(conn, user_id, conference_id) & set(roles):
-        raise PermissionDenied(f"requires one of {roles} in conference {conference_id}")
+        raise PermissionDenied("이 작업을 수행할 권한이 없습니다.")
 
 
 def add_member(conn: sqlite3.Connection, actor_id: int, conference_id: int, user_id: int, role: str) -> None:
     if role not in ROLES:
-        raise ValidationError(f"role must be one of {ROLES}: {role!r}")
+        raise ValidationError("학회 역할을 확인해 주세요.")
     _q.get(conn, "SELECT id FROM conference WHERE id = ?", (conference_id,), "conference")
     get_user(conn, user_id)
     if not (actor_id == user_id and role == "attendee"):

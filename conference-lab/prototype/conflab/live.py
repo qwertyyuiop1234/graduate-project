@@ -507,8 +507,8 @@ def user_message(e: Exception) -> str:
     if isinstance(e, Blocked):
         return "AI가 이 요청을 처리하지 않음 (안전 필터)"
     if isinstance(e, LLMError):
-        return f"AI 응답 오류: {str(e)[:160]}"
-    return f"작업 중 오류가 남: {type(e).__name__}"
+        return "AI 응답을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요."
+    return "AI 작업 중 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요."
 
 
 # ---------------------------------------------------------------- 실행

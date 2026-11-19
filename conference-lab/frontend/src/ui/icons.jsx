@@ -43,6 +43,8 @@ const P24 = {
   grid: <><rect x="3.5" y="4" width="17" height="16.5" rx="2" /><path d="M3.5 9.5h17M9.2 9.5v11M14.8 9.5v11M3.5 15h17" /></>,
   cal: <><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /><path d="M8 14h3" /></>,
   user: <><circle cx="12" cy="8.2" r="4" /><path d="M4.6 20.4c.9-3.9 3.8-6 7.4-6s6.5 2.1 7.4 6" /></>,
+  gear: <><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8" /></>,
+  present: <><rect x="3" y="4" width="18" height="12" rx="1.6" /><path d="M12 16v4.4M8.4 20.4h7.2M9.6 12.2V9.4M12 12.2V7.6M14.4 12.2v-1.8" /></>,
 };
 
 export const ICON_NAMES = [...Object.keys(P16), ...Object.keys(P24)];

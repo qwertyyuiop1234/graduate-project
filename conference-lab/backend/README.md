@@ -6,6 +6,15 @@ Conference Lab의 SQLite 데이터 계층(`conflab_db`)과 목업 화면을 DB�
 
 DB 계층 설계: `../docs/superpowers/specs/2026-11-04-sqlite-db-design.md`
 
+## 발표자 PDF 업로드
+
+- `GET /api/conferences/{slug}/my-talks`: 로그인한 발표자가 연결된 발표와 자료 처리 상태.
+- `POST /api/talks/{talk_id}/materials`: multipart `file`(PDF, 50MB까지), `visibility`(기본 `attendees_only`), `ai_processing`(기본 `allowed`).
+- `PUT /api/materials/{material_id}`: 공개 범위·AI 허용 변경. 자기 발표의 발표자·담당 호스트·주최자만 변경 가능.
+- 저장 위치: `CONFLAB_UPLOAD_ROOT` 또는 DB 옆 `uploads/`. PDF에서 쪽별 PNG와 T1 텍스트를 추출하며 텍스트 없는 쪽은 `extraction_failed`로 표시한다.
+- 추출은 API 응답 후 FastAPI 백그라운드 작업으로 실행한다. 별도 AI 워커는 필요 없지만, 서버 종료 시 작업 복구·재시도는 아직 지원하지 않는다.
+- 새 자료는 이전 자료·노트를 삭제하지 않는다. AI와 뷰어는 열람·AI 허용 조건에 맞는 최신 완료 자료를 우선한다.
+
 ## 설치와 테스트
 
 iCloud 동기화를 피하려고 가상환경 이름을 `.venv.nosync`로 쓴다.

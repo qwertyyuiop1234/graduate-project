@@ -1,4 +1,6 @@
 """Organizer management in conflab_db: conferences, members, roles, join codes, schedule edits, deletes."""
+import re
+
 import pytest
 
 from conflab_db import analysis, auth, conference, material, members, personal
@@ -12,18 +14,19 @@ def roles(world, user, conf=None):
 # ---------------------------------------------------------------- conferences
 
 def test_create_conference_validates_and_lists_mine(world):
-    c = conference.create_conference(world.conn, world.u["outsider"], slug="seminar-1", name="세미나",
+    c = conference.create_conference(world.conn, world.u["outsider"], name="세미나",
                                      start_date="2026-12-01", end_date="2026-12-01")
+    assert re.fullmatch(r"[1-9][0-9]{11}", c["slug"])  # 서버가 발급한 12자리 주소
     assert auth.roles_of(world.conn, world.u["outsider"], c["id"]) == {"organizer"}
     mine = conference.list_conferences_of(world.conn, world.u["outsider"])
-    assert [(x["slug"], x["roles"]) for x in mine] == [("seminar-1", ["organizer"])]
-    for bad in (dict(slug="Bad Slug"), dict(start_date="2026-12-02", end_date="2026-12-01"),
+    assert [(x["slug"], x["roles"]) for x in mine] == [(c["slug"], ["organizer"])]
+    for bad in (dict(slug="seminar-1"), dict(slug="012345678901"), dict(start_date="2026-12-02", end_date="2026-12-01"),
                 dict(start_date="20261201"), dict(name=" ")):
-        args = dict(slug="ok-slug", name="n", start_date="2026-12-01", end_date="2026-12-01") | bad
+        args = dict(name="n", start_date="2026-12-01", end_date="2026-12-01") | bad
         with pytest.raises(ValidationError):
             conference.create_conference(world.conn, world.u["outsider"], **args)
     with pytest.raises(Conflict):
-        conference.create_conference(world.conn, world.u["outsider"], slug="seminar-1", name="n",
+        conference.create_conference(world.conn, world.u["outsider"], slug=c["slug"], name="n",
                                      start_date="2026-12-01", end_date="2026-12-01")
 
 

@@ -2,7 +2,7 @@
 // 권한 검사는 서버가 한다 (AGENTS.md §3). 화면은 서버가 준 것만 보여 준다.
 
 // 예전 주소(#/talk/<id>)로 들어오면 이 학회로 보낸다
-export const DEFAULT_SLUG = import.meta.env.VITE_CONF_SLUG || "acl2026-fictional";
+export const DEFAULT_SLUG = import.meta.env.VITE_CONF_SLUG || "224479240295";
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -11,13 +11,40 @@ export class ApiError extends Error {
   }
 }
 
+const ERROR_MESSAGES = {
+  400: "요청 내용을 확인해 주세요.",
+  401: "로그인이 필요합니다. 다시 로그인해 주세요.",
+  403: "이 작업을 수행할 권한이 없습니다.",
+  404: "없거나 접근할 수 없는 항목입니다.",
+  405: "지원하지 않는 요청입니다. 화면을 새로고침해 주세요.",
+  409: "이미 등록되었거나 다른 변경 사항과 충돌합니다. 다시 확인해 주세요.",
+  413: "파일이 너무 큽니다. 파일 크기를 확인해 주세요.",
+  422: "입력값을 확인해 주세요.",
+  429: "요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요.",
+};
+
+// 알 수 없는 서버·브라우저 영어 오류 대신 행동할 수 있는 한국어 안내를 보여 준다.
+export function errorMessage(status, detail) {
+  if (status >= 500) return "서버 오류 · 잠시 뒤 다시 시도";
+  if (typeof detail === "string" && /[가-힣]/.test(detail)) return detail;
+  if (status === "job") return "AI 작업을 완료하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+  return ERROR_MESSAGES[status] || "요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+}
+
 export async function api(method, path, body) {
-  const res = await fetch(path, {
-    method,
-    credentials: "same-origin",
-    headers: body ? { "Content-Type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  // 파일 올리기는 FormData 그대로 보낸다 (브라우저가 multipart 경계를 붙인다)
+  const isForm = body instanceof FormData;
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      headers: body && !isForm ? { "Content-Type": "application/json" } : {},
+      body: isForm ? body : body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError("network", "서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.");
+  }
   if (!res.ok) {
     // 세션이 끊기면(서버 재시작·만료) 어느 화면에서든 로그인으로 돌아가게 알린다. 로그인 요청 자체의 401은 제외
     if (res.status === 401 && path !== "/api/login") window.dispatchEvent(new Event("conflab:401"));
@@ -28,12 +55,13 @@ export async function api(method, path, body) {
       /* 본문 없음 */
     }
     // 5xx는 내부 문구 대신 정해진 말로, 형식 오류(목록·객체)는 입력을 다시 보게 한다
-    const msg = res.status >= 500 ? "서버 오류 · 잠시 뒤 다시 시도"
-      : typeof detail === "string" && detail ? detail
-        : detail ? "입력값 확인 필요" : res.statusText || `오류 ${res.status}`;
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, errorMessage(res.status, detail));
   }
-  return res.json();
+  try {
+    return await res.json();
+  } catch {
+    throw new ApiError("response", "서버 응답을 읽지 못했습니다. 화면을 새로고침한 뒤 다시 시도해 주세요.");
+  }
 }
 
 // 저장하지 못한 노트 (보내는 중 로그인이 끊긴 경우). 이 브라우저에만, 사용자별로 남기고 다시 로그인하면 보낸다.
@@ -114,7 +142,7 @@ export async function waitJob(jobId, { onStep, cancelled, every = 1500, limit = 
     if (cancelled?.()) return null;
     const r = await api("GET", `/api/jobs/${jobId}`);
     if (r.job.status === "done") return r;
-    if (r.job.status === "failed") throw new ApiError("job", r.job.error || "AI 작업 실패");
+    if (r.job.status === "failed") throw new ApiError("job", errorMessage("job", r.job.error));
     onStep?.(r.job.step || "대기 중");
     if (Date.now() - t0 > limit) throw new ApiError("timeout", "AI 작업이 오래 걸림 · 잠시 뒤 새로고침해 확인해 주세요");
     await new Promise((res) => window.setTimeout(res, every));

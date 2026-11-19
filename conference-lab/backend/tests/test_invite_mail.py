@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from conflab_api import app as api, invite_mail
 from conflab_db import open_db, seed, auth, conference
 
-BASE = "/api/admin/acl2026-fictional"
+BASE = "/api/admin/224479240295"
 
 
 @pytest.fixture
@@ -67,7 +67,7 @@ def test_new_invitation_tls_content_and_password(setup, smtp):
     assert msg['To'] == 'invite@example.com' and 'ACL 2026' in str(msg['Subject'])
     body = msg.get_content()
     assert result['temp_password'] in body
-    assert 'https://conference.example.com/app/#/c/acl2026-fictional/' in body
+    assert 'https://conference.example.com/app/#/c/224479240295/' in body
     with open_db(path) as conn:
         assert auth.login(conn, 'invite@example.com', result['temp_password'])
     conn.close()
@@ -124,7 +124,7 @@ def test_resend_and_explicit_reissue(setup, smtp):
     with open_db(path) as conn:
         assert auth.login(conn, 'invite@example.com', r['temp_password'])
         assert not auth.verify_password(original['temp_password'], conn.execute('SELECT password_hash FROM user WHERE id=?',(uid,)).fetchone()['password_hash'])
-        other = conference.create_conference(conn, uid, slug='other', name='Other', start_date='2026-11-17', end_date='2026-11-17')
+        other = conference.create_conference(conn, uid, name='Other', start_date='2026-11-17', end_date='2026-11-17')
     conn.close()
     assert c.post(url, json={'reset_password': True}).status_code == 409
     assert c.post(url, json={}).json()['mail']['status'] == 'sent'
@@ -138,8 +138,8 @@ def test_permissions_and_foreign_member(setup, smtp):
     outsider.post('/api/login',json={'email':'attendee@example.com','password':seed.PASSWORD})
     assert outsider.post(BASE+f'/members/{uid}/invite',json={}).status_code == 403
     assert outsider.get(BASE+'/mail-status').status_code == 403
-    outsider.post('/api/conferences',json={'slug':'other','name':'Other','start_date':'2026-11-17','end_date':'2026-11-17'})
-    assert outsider.post(f'/api/admin/other/members/{uid}/invite',json={}).status_code == 404
+    other = outsider.post('/api/conferences',json={'name':'Other','start_date':'2026-11-17','end_date':'2026-11-17'}).json()['slug']
+    assert outsider.post(f'/api/admin/{other}/members/{uid}/invite',json={}).status_code == 404
     assert c.post(BASE+'/members/999999/invite',json={}).status_code == 404
     assert not smtp[1]
 

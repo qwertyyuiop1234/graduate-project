@@ -10,7 +10,7 @@ import sqlite3
 
 from . import _q, auth
 from .conference import get_conference
-from .errors import Conflict, NotFound, ValidationError
+from .errors import Conflict, NotFound, RateLimited, ValidationError
 
 ASSIGNABLE_ROLES = ("organizer", "speaker", "attendee")
 ROLE_ORDER = ("organizer", "host", "speaker", "attendee")  # 화면에 보여 줄 대표 역할의 우선순위
@@ -32,7 +32,7 @@ def _main_role(roles: list[str]) -> str:
 
 def _check_role(role: str) -> None:
     if role not in ASSIGNABLE_ROLES:
-        raise ValidationError(f"role must be one of {ASSIGNABLE_ROLES}: {role!r}")
+        raise ValidationError(f"역할은 organizer·speaker·attendee 중 하나: {role!r}")
 
 
 def _roles(conn: sqlite3.Connection, conference_id: int, user_id: int) -> set[str]:
@@ -46,7 +46,7 @@ def _organizer_count(conn: sqlite3.Connection, conference_id: int) -> int:
 
 def _guard_last_organizer(conn: sqlite3.Connection, conference_id: int, user_id: int) -> None:
     if "organizer" in _roles(conn, conference_id, user_id) and _organizer_count(conn, conference_id) == 1:
-        raise Conflict("the conference needs at least one organizer")
+        raise Conflict("주최자가 한 명뿐이라 바꿀 수 없음")
 
 
 def _clear_links(conn: sqlite3.Connection, conference_id: int, user_id: int, *, keep_speaker: bool) -> None:
@@ -96,7 +96,7 @@ def add_member(conn: sqlite3.Connection, actor_id: int, conference_id: int, *, e
     else:
         user_id = user["id"]
         if _roles(conn, conference_id, user_id):
-            raise Conflict(f"{email} is already a member")
+            raise Conflict(f"{email}은(는) 이미 이 학회 멤버")
     _q.run(conn, "INSERT INTO conference_member(conference_id, user_id, role) VALUES (?, ?, ?)",
            (conference_id, user_id, role))
     return {"user": auth.get_user(conn, user_id), "role": role, "created": user is None,
@@ -162,7 +162,7 @@ def import_csv(conn: sqlite3.Connection, actor_id: int, conference_id: int, text
     auth.require_role(conn, actor_id, conference_id, "organizer")
     rows = _csv_rows(text)
     if not rows:
-        raise ValidationError("CSV has no rows")
+        raise ValidationError("CSV에 등록할 행이 없음")
     errors, seen = [], set()
     for row in rows:
         line = row["line"]
@@ -212,6 +212,20 @@ def clear_join_code(conn: sqlite3.Connection, actor_id: int, conference_id: int)
     get_conference(conn, conference_id)
     auth.require_role(conn, actor_id, conference_id, "organizer")
     _q.run(conn, "UPDATE conference SET join_code = NULL WHERE id = ?", (conference_id,))
+
+
+JOIN_FAIL_LIMIT = 10  # 한 시간에 틀린 참가 코드 허용 횟수 (사용자별)
+
+
+def check_join_attempts(conn: sqlite3.Connection, user_id: int) -> None:
+    n = _q.one(conn, "SELECT count(*) AS n FROM join_attempt WHERE user_id = ?"
+                     " AND created_at >= strftime('%Y-%m-%dT%H:%M:%S', 'now', '-1 hour')", (user_id,))["n"]
+    if n >= JOIN_FAIL_LIMIT:
+        raise RateLimited("참가 코드를 너무 많이 틀림 · 한 시간 뒤 다시 시도")
+
+
+def record_failed_join(conn: sqlite3.Connection, user_id: int) -> None:
+    _q.run(conn, "INSERT INTO join_attempt(user_id) VALUES (?)", (user_id,))
 
 
 def join_by_code(conn: sqlite3.Connection, user_id: int, code: str) -> dict:

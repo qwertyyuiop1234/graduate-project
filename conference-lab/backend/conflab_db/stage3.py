@@ -19,21 +19,21 @@ def save_summary(conn: sqlite3.Connection, talk_id: int, *, model_id: str, paylo
     """payload["material_id"]: the material the summary was made from (must belong to the talk, not private)."""
     sentences = payload.get("sentences")
     if not isinstance(sentences, list) or not sentences:
-        raise ValidationError("a summary needs at least one sentence")
+        raise ValidationError("요약에는 문장이 하나 이상 필요합니다.")
     m = _q.one(conn, "SELECT * FROM material WHERE id = ? AND talk_id = ?", (payload.get("material_id"), talk_id))
     if m is None:
-        raise ValidationError("a summary must name the material of this talk it was made from")
+        raise ValidationError("요약에 사용한 자료가 이 발표에 속하는지 확인해 주세요.")
     if m["visibility"] == "private":
-        raise ValidationError("a summary every member sees cannot come from a private material")
+        raise ValidationError("비공개 자료로는 참가자에게 공개되는 요약을 만들 수 없습니다.")
     pages = {r["page_no"] for r in _q.many(conn, "SELECT page_no FROM slide WHERE material_id = ? AND extraction_failed = 0",
                                            (m["id"],))}
     for s in sentences:
         if not (s.get("text") or "").strip():
-            raise ValidationError("summary sentence text is required")
+            raise ValidationError("요약 문장 내용이 필요합니다.")
         if s.get("evidence_status") not in SUMMARY_STATUS:
-            raise ValidationError(f"evidence_status must be one of {SUMMARY_STATUS}")
+            raise ValidationError("요약의 근거 검증 상태를 확인해 주세요.")
         if any(p not in pages for p in s.get("pages", [])):
-            raise ValidationError("summary evidence must be a usable slide of that material")
+            raise ValidationError("요약의 근거는 해당 자료에서 텍스트를 추출한 슬라이드여야 합니다.")
     payload = {**payload, "material_sha256": m["sha256"]}
     _q.run(conn, "INSERT INTO talk_summary(talk_id, model_id, payload) VALUES (?, ?, ?)"
                  " ON CONFLICT(talk_id) DO UPDATE SET model_id = excluded.model_id, payload = excluded.payload,"
@@ -60,7 +60,7 @@ def save_recommendations(conn: sqlite3.Connection, user_id: int, conference_id: 
                                             " JOIN room r ON r.id = s.room_id WHERE r.conference_id = ?", (conference_id,))}
     for it in payload.get("items", []):
         if it.get("talk_id") not in talks:
-            raise ValidationError(f"talk {it.get('talk_id')} is not part of this conference")
+            raise ValidationError("이 학회에 속한 발표만 추천할 수 있습니다.")
     return _q.insert(conn, "INSERT INTO recommendation_run(user_id, conference_id, model_id, profile, payload)"
                            " VALUES (?, ?, ?, ?, ?)",
                      (user_id, conference_id, model_id, json.dumps(profile, ensure_ascii=False),

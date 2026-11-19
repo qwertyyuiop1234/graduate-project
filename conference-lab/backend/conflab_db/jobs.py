@@ -43,7 +43,7 @@ def enqueue(conn: sqlite3.Connection, user_id: int, kind: str, *, talk_id: int |
     write transaction (BEGIN IMMEDIATE), so two quick clicks cannot create two paid jobs.
     """
     if kind not in KINDS:
-        raise ValidationError(f"kind must be one of {KINDS}: {kind!r}")
+        raise ValidationError("지원하지 않는 AI 작업 유형입니다.")
     params = params or {}
     if not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")

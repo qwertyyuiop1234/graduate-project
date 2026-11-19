@@ -187,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("pack", type=Path, nargs="?", help="한 건만 105호에 넣을 묶음")
     p.add_argument("--program", type=Path, metavar="DIR", help="실제 발표 프로그램: DIR/<deck_id>.json")
     p.add_argument("--expansion-only", action="store_true", help="101·102호가 이미 실제 프로그램일 때 103·104·105호만 반영")
-    p.add_argument("--slug", default="acl2026-fictional")
+    p.add_argument("--slug", default=conference.DEMO_SLUG)
     args = p.parse_args(argv)
     if (args.pack is None) == (args.program is None):
         p.error("give either a pack file or --program DIR")

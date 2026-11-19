@@ -462,7 +462,7 @@ const DAY_START = 570, DAY_END = 1020; // 09:30–17:00
 /* ===================== DB 연결 (conflab_api) ===================== */
 // 학회·발표·슬라이드·내 일정·노트·연구 연결 결과는 서버(SQLite)에서 읽고 쓴다.
 // 아래 SUMMARY·RECS만 아직 DB에 자리가 없는 가짜 AI 결과라 이 파일에 남아 있다.
-const SLUG = 'acl2026-fictional';
+const SLUG = '224479240295';
 async function API(method, path, body) {
   const r = await fetch(path, { method, credentials: 'same-origin',
     headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });

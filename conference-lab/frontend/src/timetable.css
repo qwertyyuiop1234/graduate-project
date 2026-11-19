@@ -232,3 +232,10 @@
   .tt-fold:hover, .tt-lgbtn:hover { background: var(--v4-accent-bg); }
   .tt-rpttl:hover { text-decoration-color: var(--v4-accent); }
 }
+
+/* 발표가 아직 없는 세션 (빈칸): 점선 테두리, 링크 아님 */
+.tt-cempty { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 6px 8px; border: 1px dashed var(--v4-line-strong);
+  border-radius: 8px; color: var(--v4-ink-2); overflow-wrap: anywhere; }
+.tt-cempty-name { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--v4-ink-2); }
+.tt-cempty.is-dim, .tt-cempty.is-dim .tt-cempty-name { color: var(--v4-ink-3); }
+.tt-lempties { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }

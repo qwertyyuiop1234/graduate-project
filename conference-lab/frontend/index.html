@@ -1,18 +1,9 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
-    <script>
-      // 화면 테마를 React보다 먼저 맞춘다 (src/ui/themeMode.js와 같은 키·기본값 '밝게')
-      try {
-        var t = localStorage.getItem("conflab:theme");
-        if (t !== "dark" && t !== "system") t = "light";
-        if (t !== "system") document.documentElement.setAttribute("data-theme", t);
-        document.querySelector('meta[name="color-scheme"]').content = t === "system" ? "light dark" : t;
-      } catch (e) {}
-    </script>
     <title>Conference Lab</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />

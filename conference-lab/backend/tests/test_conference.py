@@ -6,7 +6,7 @@ from conflab_db.errors import Conflict, NotFound, PermissionDenied, ValidationEr
 
 def test_creator_becomes_organizer(world):
     assert "organizer" in auth.roles_of(world.conn, world.u["org"], world.conf)
-    c = conference.get_conference_by_slug(world.conn, "test-conf")
+    c = conference.get_conference(world.conn, world.conf)
     assert c["is_fictional"] == 1 and c["created_by"] == world.u["org"]
 
 
@@ -42,9 +42,22 @@ def test_host_cannot_add_talk_to_other_session(world):
 
 
 def test_talk_must_fit_inside_session(world):
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="세션 시간.*안에 있어야 합니다"):
         conference.add_talk(world.conn, world.u["host_a"], world.sa, title="x",
                             starts_at="2026-10-15T11:30", ends_at="2026-10-15T11:50")
+
+
+@pytest.mark.parametrize("start,end", [("13:00", "10:20"), ("10:00", "10:00")])
+def test_talk_end_must_be_after_start_in_korean(world, start, end):
+    message = f"종료 시간({end})은 시작 시간({start})보다 늦어야 합니다. 종료 시간을 확인해 주세요."
+    with pytest.raises(ValidationError) as exc:
+        conference.add_talk(world.conn, world.u["host_a"], world.sa, title="x",
+                            starts_at=f"2026-10-15T{start}", ends_at=f"2026-10-15T{end}")
+    assert str(exc.value) == message
+    with pytest.raises(ValidationError) as exc:
+        conference.update_talk(world.conn, world.u["host_a"], world.ta,
+                               starts_at=f"2026-10-15T{start}", ends_at=f"2026-10-15T{end}")
+    assert str(exc.value) == message
 
 
 @pytest.mark.parametrize("who,manage_sa,edit_ta", [

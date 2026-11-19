@@ -15,7 +15,6 @@ import { Ico, Mark, RealBadge, isReal } from "./ui/index.js";
 // 사실·AI 제안 표시 말은 발표 상세와 같은 것을 쓴다 (D19 소제목 · D40 근거 부족 이유)
 import { KIND_NAME, weakReason } from "./talk/format.js";
 import { PRIVACY_LINE } from "./ProfileDialog.jsx";
-import { THEME_MODES, setThemeMode, useThemeMode } from "./ui/themeMode.js";
 
 /**
  * 내 연구 데이터 (내 일정도 같이 씀). 화면을 열 때마다 새로 읽는다.
@@ -46,10 +45,9 @@ export function useMyResearch(slug) {
 const FILTERS = [["all", "전체"], ["fact", "사실"], ["ai", "AI 제안"]];
 
 export default function Research(ctx) {
-  const { me, profile, openProfile, logout, isOrganizer, base, slug, talks, isPhone, notify } = ctx;
+  const { me, profile, openProfile, logout, base, slug, talks, isPhone, notify } = ctx;
   const { data, error, loading, reload, update } = useMyResearch(slug);
   const [filter, setFilter] = useState("all");
-  const theme = useThemeMode();
   const savedHead = useRef(null);
 
   const titleOf = (id) => talks[id]?.title || data?.talks?.[id]?.title || `발표 ${id}`;
@@ -118,16 +116,9 @@ export default function Research(ctx) {
     <section className="res-card res-acct" aria-labelledby="res-acct-h">
       <h2 id="res-acct-h" className="v4-t-section">계정</h2>
       <p className="res-who">{me.name} · <span className="v4-t-meta v4-ink2">{me.email}</span></p>
-      <div className="res-theme">
-        <span className="v4-t-meta v4-ink2" aria-hidden="true">화면</span>
-        <SegmentedControl label="화면 테마" value={theme} onChange={setThemeMode} size={isPhone ? "md" : "sm"}>
-          {THEME_MODES.map(([v, l]) => <SegmentedControlItem key={v} value={v} label={l} />)}
-        </SegmentedControl>
-      </div>
       <div className="res-acts">
         <Button variant="ghost" label="학회 바꾸기" href="#/" />
         <Button variant="ghost" label="참가 코드로 입장" href="#/?join=1" />
-        {isOrganizer && <Button variant="ghost" label="관리" href={`${base}/admin/members`} />}
         <Button variant="ghost" label="로그아웃" onClick={logout} />
       </div>
     </section>

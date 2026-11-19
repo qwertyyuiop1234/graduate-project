@@ -12,7 +12,7 @@ def _check(value) -> None:
     if isinstance(value, dict):
         bad = FORBIDDEN_KEYS & set(value)
         if bad:
-            raise ValidationError(f"event payload must not contain {sorted(bad)}")
+            raise ValidationError("기록에 개인 노트나 연구 프로필 내용을 포함할 수 없습니다.")
         for v in value.values():
             _check(v)
     elif isinstance(value, list):

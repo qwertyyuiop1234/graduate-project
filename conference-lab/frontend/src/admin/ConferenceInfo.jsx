@@ -63,7 +63,7 @@ export default function ConferenceInfo({ slug, notify, onChanged }) {
       <form className="adm-card adm-form" onSubmit={save} aria-labelledby="adm-info-h">
         <Heading level={2} id="adm-info-h">기본 정보</Heading>
         <TextInput label="학회 이름" isRequired required value={f.name} onChange={set("name")} width="100%" />
-        <Text type="supporting">주소: <code className="adm-code">#/c/{conf.slug}/</code> (만든 뒤에는 바꿀 수 없음)</Text>
+        <Text type="supporting">주소: <code className="adm-code">#/c/{conf.slug}/</code> (서버가 만든 주소 · 바꿀 수 없음 · 멤버만 들어올 수 있음)</Text>
         <div className="adm-grid2">
           <DateInput label="시작일" isRequired value={f.start_date || undefined} onChange={set("start_date")} width="100%" />
           <DateInput label="종료일" isRequired value={f.end_date || undefined} min={f.start_date || undefined} onChange={set("end_date")} width="100%" />

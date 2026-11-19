@@ -20,14 +20,13 @@ import { parseHash, setQuery } from "../ui/route.js";
 import { ROLE_KO, errorText } from "./ui.jsx";
 
 function CreateDialog({ isOpen, onClose, onCreated }) {
-  const blank = { name: "", slug: "", start_date: "", end_date: "", venue: "", address: "" };
+  const blank = { name: "", start_date: "", end_date: "", venue: "", address: "" };
   const [f, setF] = useState(blank);
   const [error, setError] = useState("");
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v ?? "" }));
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(f.slug)) return setError("주소에 쓸 이름은 영문 소문자·숫자·하이픈 2–40자");
     if (!f.name || !f.start_date || !f.end_date) return setError("이름·시작일·종료일은 꼭 입력");
     try {
       const conf = await api("POST", "/api/conferences", f);
@@ -44,8 +43,6 @@ function CreateDialog({ isOpen, onClose, onCreated }) {
       <form onSubmit={submit}>
         <VStack gap={4} padding={4}>
           <TextInput label="학회 이름" isRequired value={f.name} onChange={set("name")} width="100%" />
-          <TextInput label="주소에 쓸 이름" description="영문 소문자·숫자·하이픈 · 만든 뒤에는 바꿀 수 없음" isRequired value={f.slug}
-            onChange={set("slug")} placeholder="lab-seminar-2026" width="100%" />
           <HStack gap={3} wrap="wrap">
             <DateInput label="시작일" isRequired value={f.start_date || undefined} onChange={set("start_date")} />
             <DateInput label="종료일" isRequired value={f.end_date || undefined} min={f.start_date || undefined} onChange={set("end_date")} />

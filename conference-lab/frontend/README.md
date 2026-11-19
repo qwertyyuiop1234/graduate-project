@@ -7,13 +7,19 @@
 
 - React 19.3.1 · Vite 5 · `@astryxdesign/core` 0.7.16 + `@astryxdesign/theme-neutral` 0.7.16 (컴포넌트 API: `npx @astryxdesign/cli component <이름>`)
 - 테마: `src/theme/conflabTheme.mjs` 한 곳에서 v4 토큰(`--v4-*`)과 Astryx 토큰을 정한다.
-  화면은 기본 **밝게**. 계정 ▾ 메뉴의 '화면'(휴대폰은 내 연구의 계정 카드)에서 밝게 · 어둡게 · 기기 설정을 고른다.
-  고른 값은 이 브라우저의 `localStorage`(`conflab:theme`)에만 남는다 (`src/ui/themeMode.js`, 첫 화면 깜빡임은 `index.html` 첫 스크립트가 막음).
+  화면은 **밝은 테마로 고정**한다 (2026-11-19 사용자 결정).
   고친 뒤 다시 빌드: `npx astryx theme build src/theme/conflabTheme.mjs --out src/theme/conflab.css`
 - CSS 층: reset → astryx-base → astryx-theme → 화면 CSS(`index.css` 공용 `v4-` · 화면마다 `home-` `tt-` `talk-` `sch-` `res-` · 관리 화면 `adm-`)
 - 공용 조각은 `src/ui/` (표시 줄 TalkMarks · 실제 공개 배지 · SendLine · ☆ 상태 메뉴 · 위치 시트 · Sheet · 주소 도우미 · 추천 '관심 없음' 대기), 시각은 `src/now.js`
 
 ## 화면과 주소 (해시)
+
+발표자에게는 내 연구 옆에 **내 발표** 탭(`#/c/<slug>/my-talks`)이 보인다.
+주최자가 일정에서 발표자 계정을 연결하면 해당 발표에 PDF를 올릴 수 있다. PDF만 50MB까지 받으며,
+기본 설정은 **참가자만 + AI 처리 허용**이다. 공개 범위와 AI 허용 여부는 업로드 전후 각각 변경할 수 있다.
+서버가 PDF 텍스트·쪽 이미지를 추출하고, 화면은 처리 완료까지 상태를 갱신한다. 텍스트가 없는 쪽은 근거로 쓰지 않는다.
+자료를 추가로 올려도 기존 슬라이드와 노트는 보존하며, 뷰어와 AI는 공개 범위·AI 허용 조건에 맞는 최신 완료 자료를 우선한다.
+발표가 없는 세션도 시간표의 격자·목록에 세션 이름과 시간으로 표시한다. 날짜별 조회는 여전히 첫날만 지원한다.
 
 | 주소 | 화면 |
 |---|---|
@@ -26,13 +32,13 @@
 | `#/c/<slug>/talk/<id>[/link\|slides\|summary\|saved]` | 발표 상세. `?ev=<항목>.<인용>` 근거 시트, `?ref=&rs=` AI 제안 참고 슬라이드, `?slide=n` 그 쪽 열기 |
 | `#/c/<slug>/admin/members\|schedule\|info` | 관리 (주최자만, 계정 ▾ 메뉴 · 휴대폰은 내 연구의 계정 카드에 '관리') |
 
-예전 주소 `#/mine`, `#/talk/<id>`는 `VITE_CONF_SLUG`(기본 `acl2026-fictional`) 학회로 옮긴다. 권한 검사는 서버가 한다 (AGENTS.md §3).
+예전 주소 `#/mine`, `#/talk/<id>`는 `VITE_CONF_SLUG`(기본 `224479240295`) 학회로 옮긴다. 권한 검사는 서버가 한다 (AGENTS.md §3).
 
 ### 시연 시계 `?now=`
 
 학회 날짜가 지나도 학회 중 화면을 볼 수 있게, 아무 주소 뒤에나 `?now=2026-10-15T10:52`를 붙이면 그 학회 현지 시각으로 고정한다
 (이 탭의 sessionStorage에 남음, `?now=off`로 끔). 켜져 있으면 머리줄에 '시연 시각 10:52' 표시가 늘 보인다 (실제 시각이 아님).
-예: `http://localhost:5174/app/#/c/acl2026-fictional/?now=2026-10-15T10:52`
+예: `http://localhost:5174/app/#/c/224479240295/?now=2026-10-15T10:52`
 
 ## 실행
 

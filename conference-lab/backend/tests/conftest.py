@@ -27,7 +27,7 @@ def world(conn):
     u = {n: auth.register(conn, f"{n}@example.com", n, "password123")["id"]
          for n in ("org", "host_a", "host_b", "speaker", "attendee", "outsider")}
     conf = conference.create_conference(
-        conn, u["org"], slug="test-conf", name="테스트 학회 (가상)",
+        conn, u["org"], name="테스트 학회 (가상)",
         start_date="2026-10-15", end_date="2026-10-16", is_fictional=True)["id"]
     room = conference.add_room(conn, u["org"], conf, code="101", floor="1층", track="효율적 추론")["id"]
     room2 = conference.add_room(conn, u["org"], conf, code="102", floor="1층", track="LLM 에이전트")["id"]
