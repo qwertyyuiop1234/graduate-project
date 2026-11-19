@@ -5,6 +5,7 @@ Removing a member only removes their roles here. The account and their notes sta
 """
 import csv
 import io
+import re
 import secrets
 import sqlite3
 
@@ -20,6 +21,17 @@ JOIN_CODE_LENGTH = 8
 MAX_CODE_TRIES = 20
 _PASSWORD_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
 _CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+# 주소 하나만 (RFC 5322 dot-atom). 쉼표·세미콜론·꺾쇠·공백·따옴표가 없어야
+# 초대 메일의 To에 수신자가 여러 명 들어가지 않는다.
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+_EMAIL_RE = re.compile(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*"
+                       rf"@{_LABEL}(?:\.{_LABEL})+")
+EMAIL_ERROR = "이메일 주소 하나를 정확히 입력하세요 (예: name@example.com)."
+
+
+def valid_email(email: str) -> bool:
+    """True only for one plain address such as name@example.com."""
+    return len(email) <= 254 and _EMAIL_RE.fullmatch(email) is not None
 
 
 def _random(alphabet: str, length: int) -> str:
@@ -90,6 +102,8 @@ def add_member(conn: sqlite3.Connection, actor_id: int, conference_id: int, *, e
     user = _q.one(conn, "SELECT id FROM user WHERE email = ?", (email,))
     temp_password = None
     if user is None:
+        if not valid_email(email):  # 새 계정만 검사한다. 예전 형식 주소의 기존 계정은 연결할 수 있고, 메일은 발송 직전에 다시 막는다
+            raise ValidationError(EMAIL_ERROR)
         temp_password = _random(_PASSWORD_ALPHABET, TEMP_PASSWORD_LENGTH)
         user_id = auth.register(conn, email, name, temp_password)["id"]
         _q.run(conn, "INSERT INTO invited_account(user_id, conference_id) VALUES (?, ?)", (user_id, conference_id))
@@ -168,15 +182,15 @@ def import_csv(conn: sqlite3.Connection, actor_id: int, conference_id: int, text
         line = row["line"]
         email = row["email"].lower()
         problems = []
-        if "@" not in email or email.startswith("@") or email.endswith("@"):
-            problems.append("이메일 형식")
+        existing = _q.one(conn, "SELECT id FROM user WHERE email = ?", (email,))
+        if not existing and not valid_email(email):
+            problems.append("이메일 형식 (주소 하나만)")
         if not row["name"]:
             problems.append("이름 없음")
         if row["role"] not in ASSIGNABLE_ROLES:
             problems.append(f"역할은 {'/'.join(ASSIGNABLE_ROLES)} 중 하나")
         if email in seen:
             problems.append("파일 안에서 중복")
-        existing = _q.one(conn, "SELECT id FROM user WHERE email = ?", (email,))
         if existing and _roles(conn, conference_id, existing["id"]):
             problems.append("이미 멤버")
         seen.add(email)
@@ -223,6 +237,11 @@ def join_by_code(conn: sqlite3.Connection, user_id: int, code: str) -> dict:
         _q.run(conn, "INSERT INTO conference_member(conference_id, user_id, role) VALUES (?, ?, 'attendee')",
                (conf["id"], user_id))
     return get_conference(conn, conf["id"])
+
+
+def is_invited_account(conn: sqlite3.Connection, user_id: int) -> bool:
+    """Created by an invitation, so the organizer who invited it saw (or can reset) its password."""
+    return _q.one(conn, "SELECT 1 AS ok FROM invited_account WHERE user_id = ?", (user_id,)) is not None
 
 
 def can_reissue_password(conn: sqlite3.Connection, conference_id: int, user_id: int) -> bool:

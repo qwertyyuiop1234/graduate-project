@@ -189,12 +189,15 @@ export CONFLAB_SMTP_USER='your-account@gmail.com'
 read -s 'CONFLAB_SMTP_PASSWORD?Gmail 앱 비밀번호 (입력 숨김): '
 export CONFLAB_SMTP_PASSWORD
 export CONFLAB_PUBLIC_URL='https://your-service.example.com'
+export CONFLAB_MAIL_SENDERS='your-organizer-login@your-domain.example'   # 메일을 보낼 수 있는 주최자 계정 (쉼표로 여러 명)
 # 선택: CONFLAB_SMTP_HOST=smtp.gmail.com, CONFLAB_SMTP_PORT=587, CONFLAB_MAIL_FROM
 # 587은 STARTTLS, 465는 TLS 연결. TLS 없이 비밀번호를 보내지 않음.
 # 기존 DB를 다른 작업 폴더에서 쓰는 경우 절대경로로 지정:
 # export CONFLAB_DB='/absolute/path/to/conflab.db'
 UV_PROJECT_ENVIRONMENT=.venv.nosync uv run uvicorn conflab_api.app:app --port 8000
 ```
+
+**보낼 수 있는 사람과 횟수:** 로그인한 사람은 누구나 학회를 만들어 주최자가 될 수 있으므로, 운영자 Gmail로는 `CONFLAB_MAIL_SENDERS`에 적은 주최자 계정만 보냅니다(비워두면 아무도 못 보냄). 초대로 만든 계정은 초대한 사람이 비밀번호를 알 수 있어서 적어 두어도 보내지 못하고, 적힌 주소로는 초대 계정을 만들 수 없습니다(409). 시드 계정(`organizer@example.com` 등)은 비밀번호가 README에 공개돼 있으니 혼자 쓰는 로컬 시험이 아니면 적지 마세요. 보내는 계정 하나당 24시간에 200통, 한 수신 주소에 한 시간에 3번까지이며(API를 다시 켜면 초기화), 넘으면 멤버 등록은 유지하고 `limited`로 알립니다. 이메일 칸에는 주소 하나만 받습니다(쉼표·세미콜론·꺾쇠·공백이 있으면 422).
 
 `CONFLAB_PUBLIC_URL`에는 `/app/` 이전 주소를 넣습니다. 기본값 `http://localhost:8000`은 본인 컴퓨터에서만 유효합니다. 다른 사람에게 초대하려면 상대가 접속 가능한 배포 주소 또는 네트워크 주소를 넣어야 하며, 이 설정 자체가 서버를 외부에 공개하지는 않습니다. UI 상단에 설정 상태와 주소가 표시됩니다.
 
