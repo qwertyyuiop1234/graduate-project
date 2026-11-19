@@ -45,6 +45,18 @@ npm run build    # dist/ → FastAPI가 http://localhost:8000/app/ 에서 내보
 실시간 AI(분석·요약·추천)는 작업자(`python -m conflab worker`, `../prototype/README.md`)가 켜져 있을 때만 쓴다. 꺼져 있으면 분석은 미리 만든 결과·예시를,
 요약·추천은 '실시간 … 꺼짐 · 외부로 보내지 않음'을 보여 준다. 작업 중 새로고침하거나 다른 화면으로 가도 서버에서 계속 처리되고, 돌아오면 진행 상황을 이어서 보여 준다.
 
+## 한 번에 켜기
+
+```bash
+~/dev/conflab-ui-v4/conference-lab/scripts/run-all.sh          # API :8000 + 새 화면 :5174 + 예전 화면 :5173 + 실시간 AI 작업자
+~/dev/conflab-ui-v4/conference-lab/scripts/run-all.sh --reset  # DB를 새로 만든 뒤 켜기 (있던 DB는 지움)
+```
+
+- 아래 '예전 화면과 나란히 보기'의 1)–4)를 한 터미널에서 한다. DB가 없으면 만들고(가상 학회 + 101·102호 실제 발표 20개), 다 켜지면 주소와 계정을 보여 준다.
+- 작업자는 `GEMINI_API_KEY`(환경 변수 또는 `~/.zshrc`)가 있을 때만 켠다. 모델을 올리는 1분쯤 뒤 '실시간 AI 작업자 준비됨'이 뜬다.
+- Ctrl+C 하나로 모두 끈다. 로그는 `backend/data.nosync/logs/{api,v4,old,worker}.log`.
+- 옵션: `--no-worker`(Gemini 호출 없음) · `--no-old`(예전 화면 빼기) · `--open`(브라우저 열기). 포트가 이미 쓰이고 있으면 켜지 않고 알려 준다.
+
 ## 예전 화면과 나란히 보기
 
 같은 API·같은 DB에 예전 화면(:5173)과 새 화면(:5174)을 함께 붙인다. API는 이 worktree의 backend로 띄운다
