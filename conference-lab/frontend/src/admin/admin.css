@@ -1,0 +1,68 @@
+/* 학회 관리 (admin/*.jsx). 클래스 접두사 adm-. 색·크기는 테마 토큰만 쓴다 (--v4-*).
+   휴대폰(≤899): 줄은 접혀서(시각·제목 → 버튼 다음 줄) 가로 스크롤이 생기지 않는다. 누르는 자리는 44 이상 (§4.3) */
+
+/* 카드 (내 연구 .res-card와 같은 모양: 제목 단계·aria 이름을 직접 잡기 위해 섹션 요소) */
+.adm-card { background: var(--v4-surface); border: 1px solid var(--v4-line); border-radius: var(--v4-r-card); padding: 16px; min-width: 0;
+  display: flex; flex-direction: column; gap: 12px; }
+.adm-head { display: flex; flex-direction: column; gap: 4px; }
+.adm-sechead { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.adm-p { margin: 0; color: var(--v4-ink); }
+.adm-prewrap { white-space: pre-wrap; }
+.adm-warn { color: var(--v4-weak); }
+.adm-code { font-family: var(--font-family-code); font-size: 13px; padding: 0 4px; border-radius: var(--v4-r-badge);
+  background: var(--v4-chip-bg); color: var(--v4-ink); overflow-wrap: anywhere; }
+.adm-empty { margin: 0; padding: 14px 16px; border-radius: var(--v4-r-card); background: var(--v4-bg); color: var(--v4-ink-2);
+  font-size: 13px; line-height: 18px; font-weight: 500; }
+.adm-skel { display: flex; flex-direction: column; gap: 8px; }
+.adm-busy { display: flex; align-items: center; gap: 6px; margin: 0; }
+
+/* 입력 폼: 칸 2·3개는 데스크톱에서 한 줄, 휴대폰에서 한 칸씩 */
+.adm-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.adm-grid2, .adm-grid3 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 600px) {
+  .adm-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adm-grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.adm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* 멤버 검색 줄 */
+.adm-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 140px) auto; gap: 8px; align-items: center; flex: 1 1 360px; max-width: 520px; }
+
+/* 목록 줄 (멤버 · 일정): 줄 사이 1px 선 */
+.adm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.adm-list > li + li { border-top: 1px solid var(--v4-line); }
+.adm-mrow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: var(--v4-row); padding: 8px 0; }
+.adm-who { flex: 1 1 14em; min-width: 0; display: flex; flex-direction: column; }
+.adm-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.adm-email { overflow-wrap: anywhere; }
+.adm-rowact { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+
+/* 일정 트리: 호실(카드) → 세션(왼쪽 선) → 발표 */
+.adm-srow { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; min-height: var(--v4-row-dense); padding: 4px 0; }
+.adm-time { flex: none; min-width: 7.5em; color: var(--v4-ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.adm-talks .adm-time { min-width: 3.5em; }
+.adm-title { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; color: var(--v4-ink); }
+.adm-roomhead .adm-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.adm-sess { display: flex; flex-direction: column; padding-left: 12px; border-left: 3px solid var(--v4-line); }
+.adm-talks { padding-left: 12px; }
+.adm-talkbtn { display: block; min-height: 32px; padding: 4px 0; border: 0; background: none; text-align: left; font: inherit; cursor: pointer; }
+.adm-talkbtn > .v4-t-body { color: var(--v4-accent); font-weight: 600; }
+.adm-add { display: flex; }
+
+/* 참가 코드: 크게, 고정폭 */
+.adm-joincode { margin: 0; font-family: var(--font-family-code); font-size: 28px; line-height: 36px; font-weight: 700;
+  letter-spacing: .12em; color: var(--v4-ink); overflow-wrap: anywhere; }
+
+/* 임시 비밀번호 결과 */
+.adm-pwlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
+
+@media (max-width: 899px) {
+  .adm-talkbtn { min-height: 44px; }
+  .adm-time { min-width: 0; }
+  .adm-talks .adm-title { flex-basis: 8em; } /* 발표 줄은 '삭제' 하나라 제목 옆에 남긴다 */
+  .adm-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); flex-basis: 100%; max-width: none; }
+  .adm-filters > :first-child { grid-column: 1 / -1; }
+}
+@media (hover: hover) {
+  .adm-talkbtn:hover > .v4-t-body { text-decoration: underline; text-underline-offset: 3px; }
+}

@@ -342,7 +342,7 @@ function Shell({ phone }) {
   else if (page === "profile-setup") body = <ProfileSetup {...ctx} />;
   else if (page === "talk") body = <Talk key={`${me.id}:${route.id}`} talkId={route.id} tab={route.tab} {...ctx} />;
   else if (page === "admin") {
-    body = <div className="legacy"><Admin slug={slug} tab={route.adminTab} isOrganizer={isOrganizer} notify={notify} onChanged={load} base={base} /></div>;
+    body = <Admin slug={slug} tab={route.adminTab} isOrganizer={isOrganizer} notify={notify} onChanged={load} base={base} />;
   }
 
   const confMenu = <ConfMenu conf={conf} />;

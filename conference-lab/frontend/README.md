@@ -8,7 +8,7 @@
 - React 19.3.1 · Vite 5 · `@astryxdesign/core` 0.7.16 + `@astryxdesign/theme-neutral` 0.7.16 (컴포넌트 API: `npx @astryxdesign/cli component <이름>`)
 - 테마: `src/theme/conflabTheme.mjs` 한 곳에서 v4 토큰(`--v4-*`)과 Astryx 토큰을 정한다. 밝은/어두운 테마는 기기 설정을 따른다.
   고친 뒤 다시 빌드: `npx astryx theme build src/theme/conflabTheme.mjs --out src/theme/conflab.css`
-- CSS 층: reset → legacy(관리 화면만, `.legacy` 안) → astryx-base → astryx-theme → 화면 CSS(`index.css` 공용 `v4-` · 화면마다 `home-` `tt-` `talk-` `sch-` `res-`)
+- CSS 층: reset → astryx-base → astryx-theme → 화면 CSS(`index.css` 공용 `v4-` · 화면마다 `home-` `tt-` `talk-` `sch-` `res-` · 관리 화면 `adm-`)
 - 공용 조각은 `src/ui/` (표시 줄 TalkMarks · 실제 공개 배지 · SendLine · ☆ 상태 메뉴 · 위치 시트 · Sheet · 주소 도우미 · 추천 '관심 없음' 대기), 시각은 `src/now.js`
 
 ## 화면과 주소 (해시)

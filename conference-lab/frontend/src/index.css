@@ -1,14 +1,13 @@
 /* Conference Lab v4 전역 스타일: 층 순서 · 기본 · 앱 틀(머리줄·하단 탭) · 공용 조각
-   - 층: reset → legacy(예전 styles.css, .legacy 안에서만) → astryx-base → astryx-theme → (층 없음: 이 파일과 화면 CSS)
+   - 층: reset → astryx-base → astryx-theme → (층 없음: 이 파일과 화면 CSS)
    - 색·크기는 테마 토큰만 쓴다: v4 이름(--v4-*)과 Astryx 이름(--color-*, --spacing-*, --radius-*).
      값은 src/theme/conflabTheme.mjs 한 곳에서 정하고, 밝은/어두운 테마를 기기 설정에 따라 바꾼다.
-   - 화면 CSS는 화면마다 한 파일(home.css · timetable.css · talk.css · schedule.css · research.css)을 그 화면 jsx에서 import 하고,
-     클래스 이름은 화면 접두사(home- tt- talk- sch- res-)로 시작한다. v4- 접두사는 이 파일(공용) 전용이다.
+   - 화면 CSS는 화면마다 한 파일(home.css · timetable.css · talk.css · schedule.css · research.css · admin/admin.css)을 그 화면 jsx에서 import 하고,
+     클래스 이름은 화면 접두사(home- tt- talk- sch- res- adm-)로 시작한다. v4- 접두사는 이 파일(공용) 전용이다.
    - :hover는 (hover: hover) 안에서만 (휴대폰에서 눌린 색이 남지 않게). 움직임은 prefers-reduced-motion을 따른다. */
-@layer reset, legacy, astryx-base, astryx-theme;
+@layer reset, astryx-base, astryx-theme;
 
 @import "@astryxdesign/core/reset.css";
-@import "./legacy.css" layer(legacy);
 @import "@astryxdesign/core/astryx.css";
 @import "./theme/conflab.css";
 
