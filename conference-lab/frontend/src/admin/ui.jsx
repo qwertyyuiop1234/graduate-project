@@ -1,5 +1,5 @@
-// 관리 화면 공용: 모달, 오류 문구, 역할 이름, 날짜·시간 도우미
-import { useEffect, useRef } from "react";
+// 관리 화면 공용: 오류 배너, 역할 이름, 날짜·시간 도우미
+import { Banner } from "@astryxdesign/core/Banner";
 
 export const ROLE_KO = { organizer: "주최자", host: "세션 호스트", speaker: "발표자", attendee: "참가자" };
 export const ASSIGNABLE = ["organizer", "speaker", "attendee"];
@@ -11,27 +11,16 @@ export function errorText(e) {
   return e?.message || "알 수 없는 오류";
 }
 
-export function Modal({ title, onClose, children }) {
-  const box = useRef(null);
-  useEffect(() => {
-    box.current?.querySelector("input, select, textarea, button")?.focus();
-    const onKey = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+// 오류 문구: 첫 줄은 제목, 나머지 줄(CSV 행별 사유 등)은 줄바꿈을 살려 설명으로
+export function ErrorBanner({ error }) {
+  if (!error) return null;
+  const [title, ...rest] = error.split("\n");
+  const description = rest.join("\n").trim();
   return (
-    <div className="modal-bg" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={box}>
-        <h2>{title}</h2>
-        {children}
-      </div>
+    <div role="alert">
+      <Banner status="error" title={title} description={description ? <span className="adm-prewrap">{description}</span> : undefined} />
     </div>
   );
-}
-
-export function ErrorBox({ error }) {
-  if (!error) return null;
-  return <div className="info warn prewrap" role="alert">{error}</div>;
 }
 
 // 학회 기간의 날짜 목록 (YYYY-MM-DD)

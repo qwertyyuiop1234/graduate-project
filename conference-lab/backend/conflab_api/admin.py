@@ -7,11 +7,12 @@ Errors use the app's mapping: 403 PermissionDenied, 404 NotFound, 409 Conflict, 
 import sqlite3
 from collections.abc import Callable
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
 
 from conflab_db import auth, conference, members
 from conflab_db.errors import NotFound
+from . import invite_mail
 
 
 class ConferenceIn(BaseModel):
@@ -36,6 +37,7 @@ class JoinIn(BaseModel):
 
 
 class MemberIn(BaseModel):
+    send_email: bool = False
     email: str
     name: str
     role: str
@@ -45,7 +47,12 @@ class RoleIn(BaseModel):
     role: str
 
 
+class InviteIn(BaseModel):
+    reset_password: bool = False
+
+
 class CsvIn(BaseModel):
+    send_email: bool = False
     text: str
 
 
@@ -152,18 +159,36 @@ def build_router(db: Callable, current_user: Callable) -> APIRouter:
         return members.list_members(conn, conf["id"])
 
     @router.post("/api/admin/{slug}/members")
-    def member_add(slug: str, body: MemberIn, user_id: int = Depends(current_user),
+    def member_add(slug: str, body: MemberIn, response: Response, user_id: int = Depends(current_user),
                    conn: sqlite3.Connection = Depends(db)) -> dict:
         conf = organizer_conf(slug, conn, user_id)
         with conn:
-            return members.add_member(conn, user_id, conf["id"], **body.model_dump())
+            result = members.add_member(conn, user_id, conf["id"], **body.model_dump(exclude={"send_email"}))
+        response.headers["Cache-Control"] = "no-store"
+        return invite_mail.deliver(conf, result, body.send_email)
 
     @router.post("/api/admin/{slug}/members/csv")
-    def member_csv(slug: str, body: CsvIn, user_id: int = Depends(current_user),
+    def member_csv(slug: str, body: CsvIn, response: Response, user_id: int = Depends(current_user),
                    conn: sqlite3.Connection = Depends(db)) -> list[dict]:
         conf = organizer_conf(slug, conn, user_id)
         with conn:  # 한 행이라도 실패하면 전부 되돌린다
-            return members.import_csv(conn, user_id, conf["id"], body.text)
+            results = members.import_csv(conn, user_id, conf["id"], body.text)
+        response.headers["Cache-Control"] = "no-store"
+        return [invite_mail.deliver(conf, row, body.send_email) for row in results]
+
+    @router.get("/api/admin/{slug}/mail-status")
+    def mail_status(slug: str, user_id: int = Depends(current_user), conn: sqlite3.Connection = Depends(db)) -> dict:
+        organizer_conf(slug, conn, user_id)
+        return invite_mail.status()
+
+    @router.post("/api/admin/{slug}/members/{member_id}/invite")
+    def member_invite(slug: str, member_id: int, body: InviteIn, response: Response,
+                      user_id: int = Depends(current_user), conn: sqlite3.Connection = Depends(db)) -> dict:
+        conf = organizer_conf(slug, conn, user_id)
+        with conn:
+            result = members.prepare_invitation(conn, user_id, conf["id"], member_id, body.reset_password)
+        response.headers["Cache-Control"] = "no-store"
+        return invite_mail.deliver(conf, result, True)
 
     @router.put("/api/admin/{slug}/members/{member_id}")
     def member_role(slug: str, member_id: int, body: RoleIn, user_id: int = Depends(current_user),

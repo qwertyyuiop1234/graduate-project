@@ -175,6 +175,7 @@ conference-lab/
   - 개발 서버 (목업 v3 ↔ DB): `UV_PROJECT_ENVIRONMENT=.venv.nosync uv run uvicorn conflab_api.app:app --reload --port 8000`
   - 테스트: `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run pytest -q`
   - 실제 공개 발표 데모 1건: prototype에서 `make demo` → `uv run python -m conflab_api.real_demo data.nosync/conflab.db data.nosync/real_demo_pack.json` (105호 "실제 자료 데모", 화면에 "실제 공개 발표자료 · 실제 파이프라인 결과")
+  - 실제 프로그램: `uv run python -m conflab_api.real_demo data.nosync/conflab.db --program data.nosync/real_packs` (101·102호 20칸을 공개 덱 20개로 같은 칸·같은 ID에 바꿈, 103·104호는 가상. 덱 배치는 `real_demo.PROGRAM`, 묶음 만드는 법은 `frontend/README.md` '실제 프로그램')
 - 웹 (React, `frontend/`): `npm install` → `npm run dev` (http://localhost:5173/app/, API는 :8000 프록시) / `npm run build` → FastAPI가 `/app/`에서 제공. 자세한 내용은 `frontend/README.md`
   - 주소: `#/` 내 학회 목록(새 학회·참가 코드) → `#/c/<slug>/` 시간표 · `mine` · `talk/<id>` · `admin/<members|schedule|info>`
   - 주최자 관리 화면(데모): 학회 생성·정보, 멤버 추가(새 계정은 임시 비밀번호)·역할(주최자/발표자/참가자)·내보내기·CSV, 호실·세션·발표·공통 일정 편집과 삭제(미리 보기), 참가 코드. 설계: `docs/superpowers/specs/2026-11-17-admin-page-design.md`, 삭제·응답 형식 결정: `docs/adr-002-admin-hard-delete.md`
@@ -259,7 +260,7 @@ conference-lab/
   - 공개 슬라이드라도 재사용 라이선스가 명시되지 않은 것이 많다. 짧게 인용하고 출처를 밝히며, 학습에 쓰지 않는다. 가능하면 저자에게 이용을 문의한다.
   - Underline은 쓰지 않는다. 약관이 AI 테스트·벤치마크 사용과 자동 수집을 금지한다. Speaker Deck은 자동 수집하지 않고 손으로 몇 개만 받는다.
   - 자동 수집할 때는 robots.txt와 요청 간격을 지킨다 (USENIX: 10초).
-- 비밀값(LLM API 키 등)은 환경 변수로만. 커밋 금지.
+- 비밀값(LLM API 키 등)은 환경 변수 또는 Git에서 제외된 저장소 루트 `.env`로 관리한다 (2026-11-17 사용자 요청). `.env`·실제 키 커밋 금지. 팀에는 빈 `.env.example`만 공유하며 `python3 conference-lab/run.py api|worker`로 로드한다.
 - **Gemini 데이터 규칙.** 2026-11-11부터 유료 구간이다. 유료 구간은 입력과 출력을 Google 제품 개선에 쓰지 않는다. 금지 사용 감시용 로그만 제한된 기간 남긴다 (약관, 2026-11-11 확인). 무료 구간(2026-11-02–11-10)은 입력과 출력을 제품 개선에 쓰고 사람이 열람할 수 있었다. 아래 규칙은 유료 구간에서도 그대로 지킨다.
   - 다른 사람의 연구 프로필·노트는 `docs/profile-consent.md`의 동의 1번을 받은 것만 보낸다.
   - 프로필 원문은 `eval/profiles/`에 두고 커밋하지 않는다.

@@ -111,9 +111,10 @@ MAIN_SLIDES = [
     "한계와 향후 과제 · 멀티 GPU 환경은 실험하지 않음 / 프롬프트 구조를 바꿀 수 없는 환경에서는 효과가 제한적 / 메모리 사용량 분석은 향후 과제",
 ]
 
-AI_NOT_ALLOWED = {"101-a2"}
+# 가상 시드의 화면 예시: AI 처리 비허용·자료 없음·추출 실패.
+AI_NOT_ALLOWED = {"104-a2"}
 NO_MATERIAL = {"104-p3"}
-FAILED_PAGES = {"102-a1": {5}}
+FAILED_PAGES = {"104-a1": {5}}
 DEFAULT_SCHEDULE = ["101-a1", "102-a1", "101-p2"]
 # 목업의 기본 노트 (참가자, 메인 발표)
 MAIN_SLIDE_NOTES = {6: "4K부터 TTFT가 크게 줄어듦 → skill 공통 지시문 길이가 4K 이상인지 확인해 볼 것"}

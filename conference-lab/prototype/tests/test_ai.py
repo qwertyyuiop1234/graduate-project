@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -37,6 +38,36 @@ SLIDES = [
 BY_ID = {s["slide_id"]: s for s in SLIDES}
 PROFILE = {"profile_id": "p00", "topic": "kv cache reuse", "problem": "skill schema", "keywords": ["kv cache"],
            "consent": {"llm": True}, "decks": [DECK]}
+
+
+def test_export_without_analysis_checks_matching_abstract(tmp_path):
+    from conflab.__main__ import main
+
+    slides_url = "https://example.org/slides.pdf"
+    abstract_url = "https://example.org/talk"
+    decks = tmp_path / "decks.tsv"
+    decks.write_text("deck_id\tvenue\tyear\trole\tprior_stars\tfetch\tlicense_status\ttitle\tslides_url\tabstract_url\tai_processing\n"
+                     f"{DECK}\tFAST\t2026\tcandidate\t3\tauto\tCC-BY-4.0\tCacheSlide\t{slides_url}\t{abstract_url}\tallowed\n")
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text(json.dumps({
+        "deck_id": DECK, "slides": {"status": "ok", "url": slides_url, "sha256": "a" * 64},
+        "abstract": {"status": "ok", "url": abstract_url, "sha256": hashlib.sha256(b"An abstract.").hexdigest()},
+    }) + "\n")
+    extracted = tmp_path / "extracted" / DECK
+    extracted.mkdir(parents=True)
+    (extracted / "slides.jsonl").write_text(json.dumps(SLIDES[0]) + "\n")
+    (extracted / "deck.json").write_text(json.dumps({"sources": {f"{DECK}.pdf": "a" * 64}, "slides": 1}))
+    abstract = tmp_path / f"{DECK}.txt"
+    abstract.write_text("An abstract.\n")
+    out = tmp_path / "pack.json"
+    args = ["export-demo", "--without-analysis", "--deck", DECK, "--decks", str(decks), "--manifest", str(manifest),
+            "--extracted", str(extracted.parent), "--abstracts", str(tmp_path), "--out", str(out)]
+    assert main(args) == 0
+    pack = json.loads(out.read_text())
+    assert pack["talk"]["abstract"] == "An abstract." and pack["ai_processing"] == "allowed" and "analysis" not in pack
+    abstract.write_text("Different content.\n")
+    assert main(args) == 2
+    assert json.loads(out.read_text()) == pack
 
 
 class FakeDeck:

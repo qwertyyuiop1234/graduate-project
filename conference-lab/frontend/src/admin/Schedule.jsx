@@ -1,7 +1,18 @@
 // 관리 · 일정: 공통 일정, 호실 → 세션 → 발표. 추가·수정은 같은 입력 창, 삭제는 함께 지워질 건수를 보여 준 뒤 확인
 import { useEffect, useState } from "react";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
+import { Button } from "@astryxdesign/core/Button";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TimeInput } from "@astryxdesign/core/TimeInput";
+import { Selector } from "@astryxdesign/core/Selector";
 import { api, hhmm } from "../api.js";
-import { ErrorBox, Modal, at, daysOf, errorText } from "./ui.jsx";
+import { Sheet } from "../ui/Sheet.jsx";
+import { ErrorBanner, at, daysOf, errorText } from "./ui.jsx";
 
 const KIND = {
   room: { path: "rooms", label: "호실" },
@@ -11,6 +22,7 @@ const KIND = {
 };
 const PREVIEW_KO = [["sessions", "세션"], ["talks", "발표"], ["materials", "발표자료"], ["schedule_items", "참가자 일정"],
   ["notes", "참가자 노트"], ["analyses", "연구 연결 결과"]];
+const EDIT_FORM_ID = "adm-edit-form";
 
 const addMinutes = (hm, n) => {
   const [h, m] = hm.split(":").map(Number);
@@ -49,7 +61,7 @@ function Editor({ slug, edit, days, speakers, onClose, onSaved }) {
   const { kind, row, parent } = edit;
   const [f, setF] = useState(() => initial(kind, row, parent, days));
   const [error, setError] = useState("");
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v ?? "" }));
   const k = KIND[kind];
 
   const submit = async (e) => {
@@ -69,70 +81,63 @@ function Editor({ slug, edit, days, speakers, onClose, onSaved }) {
   };
 
   const timeFields = (withDay) => (
-    <div className={withDay ? "grid3" : "grid2"}>
-      {withDay && (
-        <label>날짜
-          <select value={f.day} onChange={set("day")}>{days.map((d) => <option key={d} value={d}>{d}</option>)}</select>
-        </label>
-      )}
-      <label>시작<input type="time" required value={f.start} onChange={set("start")} /></label>
-      <label>끝<input type="time" required value={f.end} onChange={set("end")} /></label>
+    <div className={withDay ? "adm-grid3" : "adm-grid2"}>
+      {withDay && <Selector label="날짜" options={days.map((d) => ({ value: d, label: d }))} value={f.day} onChange={set("day")} width="100%" />}
+      <TimeInput label="시작" isRequired value={f.start || undefined} onChange={set("start")} width="100%" />
+      <TimeInput label="끝" isRequired value={f.end || undefined} onChange={set("end")} width="100%" />
     </div>
   );
+  const speakerOptions = [{ value: "", label: "(연결 안 함)" }, ...speakers.map((m) => ({ value: String(m.id), label: `${m.name} · ${m.email}` }))];
 
   return (
-    <Modal title={`${k.label} ${row ? "수정" : "추가"}`} onClose={onClose}>
-      <form onSubmit={submit}>
-        {parent && <p className="muted small">{kind === "session" ? `호실: ${parent.name || parent.code}` : `세션: ${parent.name} (${hhmm(parent.starts_at)}–${hhmm(parent.ends_at)})`}</p>}
+    <Sheet isOpen onClose={onClose} title={`${k.label} ${row ? "수정" : "추가"}`} purpose="form" height="tall" width={560}
+      subtitle={parent ? (kind === "session" ? `호실: ${parent.name || parent.code}` : `세션: ${parent.name} (${hhmm(parent.starts_at)}–${hhmm(parent.ends_at)})`) : undefined}
+      footer={<>
+        <Button variant="ghost" label="취소" onClick={onClose} />
+        <Button type="submit" form={EDIT_FORM_ID} variant="primary" label={row ? "저장" : "추가"} />
+      </>}>
+      <form id={EDIT_FORM_ID} className="adm-form" onSubmit={submit}>
         {kind === "room" && (
           <>
-            <div className="grid2">
-              <label>호실 코드<input required value={f.code} onChange={set("code")} placeholder="101" /></label>
-              <label>표시 이름<input value={f.name} onChange={set("name")} placeholder="101호" /></label>
+            <div className="adm-grid2">
+              <TextInput label="호실 코드" isRequired required value={f.code} onChange={set("code")} placeholder="101" width="100%" />
+              <TextInput label="표시 이름" value={f.name} onChange={set("name")} placeholder="101호" width="100%" />
             </div>
-            <div className="grid2">
-              <label>층<input value={f.floor} onChange={set("floor")} placeholder="1층" /></label>
-              <label>트랙<input value={f.track} onChange={set("track")} /></label>
+            <div className="adm-grid2">
+              <TextInput label="층" value={f.floor} onChange={set("floor")} placeholder="1층" width="100%" />
+              <TextInput label="트랙" value={f.track} onChange={set("track")} width="100%" />
             </div>
           </>
         )}
-        {kind === "session" && (<><label>세션 이름<input required value={f.name} onChange={set("name")} /></label>{timeFields(true)}</>)}
+        {kind === "session" && (<><TextInput label="세션 이름" isRequired required value={f.name} onChange={set("name")} width="100%" />{timeFields(true)}</>)}
         {kind === "event" && (
           <>
-            <label>이름<input required value={f.name} onChange={set("name")} placeholder="점심 식사" /></label>
+            <TextInput label="이름" isRequired required value={f.name} onChange={set("name")} placeholder="점심 식사" width="100%" />
             {timeFields(true)}
-            <label>장소<input value={f.place} onChange={set("place")} /></label>
+            <TextInput label="장소" value={f.place} onChange={set("place")} width="100%" />
           </>
         )}
         {kind === "talk" && (
           <>
-            <label>제목<input required value={f.title} onChange={set("title")} /></label>
-            <label>부제<input value={f.subtitle} onChange={set("subtitle")} /></label>
+            <TextInput label="제목" isRequired required value={f.title} onChange={set("title")} width="100%" />
+            <TextInput label="부제" value={f.subtitle} onChange={set("subtitle")} width="100%" />
             {timeFields(false)}
-            <div className="grid2">
-              <label>발표자 표시 이름<input value={f.speaker_name} onChange={set("speaker_name")} /></label>
-              <label>발표자 계정
-                <select value={f.speaker_user_id} onChange={set("speaker_user_id")}>
-                  <option value="">(연결 안 함)</option>
-                  {speakers.map((m) => <option key={m.id} value={m.id}>{m.name} · {m.email}</option>)}
-                </select>
-              </label>
+            <div className="adm-grid2">
+              <TextInput label="발표자 표시 이름" value={f.speaker_name} onChange={set("speaker_name")} width="100%" />
+              <Selector label="발표자 계정" options={speakerOptions} value={String(f.speaker_user_id)} onChange={set("speaker_user_id")} width="100%" />
             </div>
-            {speakers.length === 0 && <p className="muted small">발표자 계정을 연결하려면 멤버 탭에서 발표자 역할을 먼저 주세요.</p>}
-            <label>초록<textarea rows={3} value={f.abstract} onChange={set("abstract")} /></label>
+            {speakers.length === 0 && <Text type="supporting">발표자 계정을 연결하려면 멤버 탭에서 발표자 역할을 먼저 줘야 함</Text>}
+            <TextArea label="초록" rows={3} value={f.abstract} onChange={set("abstract")} width="100%" />
           </>
         )}
-        <ErrorBox error={error} />
-        <div className="actions">
-          <button type="button" className="btn ghost" onClick={onClose}>취소</button>
-          <button type="submit" className="btn primary">{row ? "저장" : "추가"}</button>
-        </div>
+        <ErrorBanner error={error} />
       </form>
-    </Modal>
+    </Sheet>
   );
 }
 
-function DeleteDialog({ slug, target, onClose, onDeleted }) {
+// 지우면 함께 지워질 건수를 Banner로 보여 줘야 해서 AlertDialog(설명은 글자만) 대신 시트 + 삭제 버튼
+function DeleteSheet({ slug, target, onClose, onDeleted }) {
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState("");
   const k = KIND[target.kind];
@@ -152,30 +157,38 @@ function DeleteDialog({ slug, target, onClose, onDeleted }) {
     }
   };
   return (
-    <Modal title={`${k.label} 삭제`} onClose={onClose}>
-      <p><b>{target.row.title || target.row.name || target.row.code}</b>을(를) 삭제할까요? 되돌릴 수 없어요.</p>
-      {!preview && !error && <p className="muted small">함께 지워질 항목을 세는 중…</p>}
+    <Sheet isOpen onClose={onClose} title={`${k.label} 삭제`} height="hug" width={480}
+      footer={<>
+        <Button variant="ghost" label="취소" onClick={onClose} />
+        <Button variant="destructive" label="삭제" onClick={confirm} isDisabled={!preview} />
+      </>}>
+      <p className="v4-t-body adm-p"><b>{target.row.title || target.row.name || target.row.code}</b>을(를) 삭제할까요? 되돌릴 수 없어요.</p>
+      {!preview && !error && (
+        <p className="adm-busy v4-t-meta v4-ink2" role="status">
+          <span aria-hidden="true"><Spinner size="sm" shade="inherit" aria-label="" /></span>함께 지워질 항목을 세는 중…
+        </p>
+      )}
       {lost.length > 0 && (
-        <div className="info warn" role="alert">
-          함께 삭제됩니다: {lost.map(([key, label]) => `${label} ${preview[key]}건`).join(", ")}
+        <div role="alert">
+          <Banner status="warning" title={`함께 삭제됩니다: ${lost.map(([key, label]) => `${label} ${preview[key]}건`).join(", ")}`} />
         </div>
       )}
-      <ErrorBox error={error} />
-      <div className="actions">
-        <button className="btn ghost" onClick={onClose}>취소</button>
-        <button className="btn danger-fill" onClick={confirm} disabled={!preview}>삭제</button>
-      </div>
-    </Modal>
+      <ErrorBanner error={error} />
+    </Sheet>
   );
 }
 
 function RowActions({ onEdit, onDelete, label }) {
   return (
-    <span className="rowact">
-      <button className="btn ghost small" onClick={onEdit} aria-label={`${label} 수정`}>수정</button>
-      <button className="btn ghost small danger" onClick={onDelete} aria-label={`${label} 삭제`}>삭제</button>
+    <span className="adm-rowact">
+      <Button variant="ghost" size="sm" label="수정" aria-label={`${label} 수정`} onClick={onEdit} />
+      <Button variant="ghost" size="sm" label="삭제" aria-label={`${label} 삭제`} onClick={onDelete} />
     </span>
   );
+}
+
+function timeRange(row, withDate) {
+  return `${withDate ? `${row.starts_at.slice(5, 10)} ` : ""}${hhmm(row.starts_at)}–${hhmm(row.ends_at)}`;
 }
 
 export default function Schedule({ slug, notify, onChanged }) {
@@ -207,69 +220,82 @@ export default function Schedule({ slug, notify, onChanged }) {
     await onChanged(); // 참가자 시간표도 새로
   };
 
-  if (error) return <ErrorBox error={error} />;
-  if (!data) return <div className="center muted">불러오는 중…</div>;
+  if (error) return <ErrorBanner error={error} />;
+  if (!data) return <div className="adm-skel" role="status" aria-label="불러오는 중"><Skeleton height={96} /><Skeleton height={160} /></div>;
   const days = daysOf(data.conference);
 
   return (
-    <section>
-      <div className="pagehead">
-        <p className="muted small">{data.conference.start_date} – {data.conference.end_date} · 참가자 시간표는 첫날만 보여 준다</p>
-        <span className="rowact">
-          <button className="btn" onClick={() => setEdit({ kind: "event" })}>+ 공통 일정</button>
-          <button className="btn primary" onClick={() => setEdit({ kind: "room" })}>+ 호실</button>
+    <div className="v4-stack">
+      <div className="adm-sechead">
+        <Text type="supporting"><span className="v4-tnum">{data.conference.start_date} – {data.conference.end_date}</span> · 참가자 시간표는 첫날만 보여 줌</Text>
+        <span className="adm-rowact">
+          <Button variant="secondary" label="+ 공통 일정" onClick={() => setEdit({ kind: "event" })} />
+          <Button variant="primary" label="+ 호실" onClick={() => setEdit({ kind: "room" })} />
         </span>
       </div>
 
-      <div className="card">
-        <h2>공통 일정</h2>
-        <p className="muted small">개회·점심·초청강연처럼 모든 호실에 함께 보이는 일정</p>
-        {data.common_events.length === 0 && <p className="muted small">없음</p>}
-        <ul className="slist">
-          {data.common_events.map((e) => (
-            <li key={e.id} className="srow">
-              <span className="time">{e.starts_at.slice(5, 10)} {hhmm(e.starts_at)}–{hhmm(e.ends_at)}</span>
-              <span className="title">{e.name}{e.place ? <span className="muted small"> · {e.place}</span> : null}</span>
-              <RowActions label={e.name} onEdit={() => setEdit({ kind: "event", row: e })} onDelete={() => setDel({ kind: "event", row: e })} />
-            </li>
-          ))}
-        </ul>
-      </div>
+      <section className="adm-card" aria-labelledby="adm-ev-h">
+        <div className="adm-head">
+          <Heading level={2} id="adm-ev-h">공통 일정</Heading>
+          <Text type="supporting">개회·점심·초청강연처럼 모든 호실에 함께 보이는 일정</Text>
+        </div>
+        {data.common_events.length === 0 && <p className="adm-empty">없음</p>}
+        {data.common_events.length > 0 && (
+          <ul className="adm-list">
+            {data.common_events.map((e) => (
+              <li key={e.id} className="adm-srow">
+                <span className="adm-time v4-t-meta">{timeRange(e, true)}</span>
+                <span className="adm-title v4-t-body">{e.name}{e.place ? <span className="v4-t-meta v4-ink2"> · {e.place}</span> : null}</span>
+                <RowActions label={e.name} onEdit={() => setEdit({ kind: "event", row: e })} onDelete={() => setDel({ kind: "event", row: e })} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-      {data.rooms.length === 0 && <div className="info">호실이 없음. "+ 호실"로 발표장을 먼저 만들어 주세요.</div>}
+      {data.rooms.length === 0 && <p className="adm-empty">호실 없음 · "+ 호실"로 발표장을 먼저 만듦</p>}
       {data.rooms.map((r) => (
-        <div key={r.id} className="card">
-          <div className="srow head">
-            <h2 className="title">{r.name || `${r.code}호`} <span className="muted small">{[r.floor, r.track].filter(Boolean).join(" · ")}</span></h2>
+        <section key={r.id} className="adm-card" aria-labelledby={`adm-room-${r.id}`}>
+          <div className="adm-srow adm-roomhead">
+            <span className="adm-title">
+              <Heading level={2} id={`adm-room-${r.id}`}>{r.name || `${r.code}호`}</Heading>
+              {(r.floor || r.track) && <span className="v4-t-meta v4-ink2">{[r.floor, r.track].filter(Boolean).join(" · ")}</span>}
+            </span>
             <RowActions label={r.name || r.code} onEdit={() => setEdit({ kind: "room", row: r })} onDelete={() => setDel({ kind: "room", row: r })} />
           </div>
           {r.sessions.map((s) => (
-            <div key={s.id} className="sess">
-              <div className="srow">
-                <span className="time">{s.starts_at.slice(5, 10)} {hhmm(s.starts_at)}–{hhmm(s.ends_at)}</span>
-                <b className="title">{s.name}</b>
+            <div key={s.id} className="adm-sess">
+              <div className="adm-srow">
+                <span className="adm-time v4-t-meta">{timeRange(s, true)}</span>
+                <span className="adm-title v4-t-row">{s.name}</span>
                 <RowActions label={s.name} onEdit={() => setEdit({ kind: "session", row: s, parent: r })} onDelete={() => setDel({ kind: "session", row: s })} />
               </div>
-              <ul className="slist">
-                {s.talks.map((t) => (
-                  <li key={t.id} className="srow talkrow">
-                    <span className="time">{hhmm(t.starts_at)}</span>
-                    <span className="title">{t.title}
-                      <span className="muted small"> · {t.speaker_user_name ? `발표자 ${t.speaker_user_name}` : t.speaker_name || "발표자 미정"}</span>
-                    </span>
-                    <RowActions label={t.title} onEdit={() => setEdit({ kind: "talk", row: t, parent: s })} onDelete={() => setDel({ kind: "talk", row: t })} />
-                  </li>
-                ))}
-              </ul>
-              <button className="btn ghost small" onClick={() => setEdit({ kind: "talk", parent: s })}>+ 발표</button>
+              {s.talks.length > 0 && (
+                <ul className="adm-list adm-talks">
+                  {s.talks.map((t) => (
+                    <li key={t.id} className="adm-srow">
+                      <span className="adm-time v4-t-meta">{hhmm(t.starts_at)}</span>
+                      {/* 제목을 누르면 수정 창이 열린다 (따로 "수정" 버튼을 두지 않는다) */}
+                      <button type="button" className="adm-title adm-talkbtn" onClick={() => setEdit({ kind: "talk", row: t, parent: s })}>
+                        <span className="v4-t-body">{t.title}</span>
+                        <span className="v4-t-meta v4-ink2"> · {t.speaker_user_name ? `발표자 ${t.speaker_user_name}` : t.speaker_name || "발표자 미정"}</span>
+                      </button>
+                      <span className="adm-rowact">
+                        <Button variant="ghost" size="sm" label="삭제" aria-label={`${t.title} 삭제`} onClick={() => setDel({ kind: "talk", row: t })} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="adm-add"><Button variant="ghost" size="sm" label="+ 발표" onClick={() => setEdit({ kind: "talk", parent: s })} /></div>
             </div>
           ))}
-          <button className="btn small" onClick={() => setEdit({ kind: "session", parent: r })}>+ 세션</button>
-        </div>
+          <div className="adm-add"><Button variant="secondary" size="sm" label="+ 세션" onClick={() => setEdit({ kind: "session", parent: r })} /></div>
+        </section>
       ))}
 
       {edit && <Editor slug={slug} edit={edit} days={days} speakers={speakers} onClose={() => setEdit(null)} onSaved={done} />}
-      {del && <DeleteDialog slug={slug} target={del} onClose={() => setDel(null)} onDeleted={done} />}
-    </section>
+      {del && <DeleteSheet slug={slug} target={del} onClose={() => setDel(null)} onDeleted={done} />}
+    </div>
   );
 }

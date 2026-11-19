@@ -68,10 +68,25 @@ def test_analysis_job_is_queued_once_and_private_to_its_owner(seeded):
     assert client("host@example.com").get(f"/api/jobs/{job['id']}").status_code == 404  # 없는 작업과 구분하지 않는다
 
 
+def test_analysis_asked_in_off_mode_is_never_queued(seeded):
+    """화면이 '실시간 분석 꺼짐 · 외부로 보내지 않음'을 보여 준 채 눌렀으면(live=False) 그 사이 작업자가 켜졌어도
+    실시간 작업을 만들지 않고 예시 결과를 준다 (보낸다고 알리지 않은 것을 보내지 않게, AGENTS.md §11)."""
+    worker_on()
+    c = client()
+    main = seeded["talks"]["101-a1"]
+    res = c.post(f"/api/talks/{main}/analysis", json={"include_notes": False, "live": False})
+    assert res.status_code == 200 and res.json()["source"] == "example" and "job" not in res.json()
+    conn = db()
+    assert _q.many(conn, "SELECT id FROM ai_job") == []
+    conn.close()
+    assert c.get(f"/api/talks/{main}").json()["live_ai"] is True  # 화면은 다시 읽어 실시간 버튼으로 바꾼다
+    assert c.post(f"/api/talks/{main}/analysis", json={"live": True}).status_code == 202
+
+
 def test_live_requests_check_gate_profile_and_viewing_rights(seeded):
     worker_on()
     c = client()
-    assert c.post(f"/api/talks/{seeded['talks']['101-a2']}/analysis", json={}).status_code == 409
+    assert c.post(f"/api/talks/{seeded['talks']['104-a2']}/analysis", json={}).status_code == 409
     assert c.post(f"/api/talks/{seeded['talks']['104-p3']}/summary").status_code == 409
     conn = db()
     with conn:

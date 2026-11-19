@@ -34,7 +34,8 @@ def cmd_collect(args) -> int:
     # 일부만 받을 때도 매니페스트에는 전체 목록이 decks.tsv 순서로 남는다.
     records = collect(decks, args.raw, args.abstracts, args.manifest, fetcher, args.refresh,
                       order=[d.deck_id for d in all_decks], refresh_abstracts=args.refresh_abstracts)
-    bad = [r["deck_id"] for r in records if r["slides"]["status"] != "ok" or r["abstract"]["status"] != "ok"]
+    bad = [r["deck_id"] for r in records
+           if r["slides"]["status"] != "ok" or r["abstract"]["status"] not in ("ok", "no_url")]
     print(f"\n{len(records) - len(bad)}/{len(records)} decks fully ok; requests sent: {fetcher.requests}")
     if bad:
         print("check: " + ", ".join(bad))
@@ -228,7 +229,7 @@ def cmd_search(args) -> int:
     profiles = _load_profiles_or_fail(args.profiles)
     if profiles is None:
         return 2
-    decks = load_decks(args.decks)
+    decks = [d for d in load_decks(args.decks) if d.role != "demo"]
     titles = {d.deck_id: d.title for d in decks}
     roles = {d.deck_id: d.role for d in decks}
     all_slides = load_slides(args.extracted)

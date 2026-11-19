@@ -1,5 +1,7 @@
 # conflab_db · conflab_api
 
+개인 키·메일·DB 설정은 저장소 루트 `.env`로 관리합니다. 팀 설정과 실행 명령: [환경 설정 안내](../docs/environment-setup.md). API는 `python3 conference-lab/run.py api`, 작업자는 `python3 conference-lab/run.py worker`를 저장소 루트에서 실행합니다.
+
 Conference Lab의 SQLite 데이터 계층(`conflab_db`)과 목업 화면을 DB에 연결하는 프로토타입 API(`conflab_api`).
 
 DB 계층 설계: `../docs/superpowers/specs/2026-11-04-sqlite-db-design.md`
@@ -96,7 +98,7 @@ cd ../prototype && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab 
 
 | 요청 | 작업자 켜짐 | 작업자 꺼짐 |
 |---|---|---|
-| `POST /api/talks/{id}/analysis` | 202 `{"job"}` → 지금 프로필로 실시간 분석 | 200 미리 만든 결과(실제 데모 발표) 또는 목업 예시(가상 발표) |
+| `POST /api/talks/{id}/analysis` | 202 `{"job"}` → 지금 프로필로 실시간 분석. 단 `{"live": false}`면 꺼짐과 같게 처리 | 200 미리 만든 결과(실제 데모 발표) 또는 목업 예시(가상 발표) |
 | `POST /api/talks/{id}/summary` | 요약이 있으면 200 `{"summary"}`, 없으면 202 `{"job"}` | 요약이 있으면 200, 없으면 503 |
 | `POST /api/conferences/{slug}/recommendations` | 202 `{"job"}` | 503 |
 | `GET /api/jobs/{id}` | 상태·진행 단계, 끝나면 결과(`analysis` / `summary` / `recommendations`) | |
@@ -113,6 +115,9 @@ cd ../prototype && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab 
 - 분석 결과에는 만든 때의 프로필(`analysis.profile`)이 남는다. 지금 프로필과 다르면 결과 맨 위에 안내한다. 추천도 같다 (`recommendation_run.profile` → `stale`).
 - 사실마다 검증 결과 한 줄(`analysis_item.check_note`, 예: "한국어 자료라 의미 검사를 아직 하지 못함")을 보여 준다.
 - `/api/conferences/{slug}/mine`에 `recommendations`, `jobs.recommend`, `live_ai`가, `/api/talks/{id}`에 `jobs`, `live_ai`가 들어 있다 (새로고침해도 진행 중인 작업을 이어서 보여 준다).
+- 분석 요청의 `live`는 화면이 누를 때 보여 준 방식이다. `false`('실시간 분석 꺼짐 · 외부로 보내지 않음'을 보고 누름)면 그 사이 작업자가 켜졌어도 작업을 줄 세우지 않고 미리 만든 결과·예시를 준다 (보낸다고 알리지 않은 것을 보내지 않게).
+- 분석 항목(`/api/talks/{id}`의 `analysis.items` · `saved_items`, `/api/conferences/{slug}/research`의 `saved_items`)은 쪽 번호(`pages`)와 함께 인용 원문(`evidence: [{page_no, quote}]`)을 보낸다. 화면이 사실 아래 인용을 보여 주고 근거 슬라이드에서 그 구절을 강조한다.
+- `POST /api/recommendations/{id}/dismiss`는 `{"expect_user_id"}`를 받는다. 화면은 되돌리기 시간이 지난 뒤 보내므로, 그 사이 다른 계정으로 바뀌었으면 409로 거부한다 (다른 사람 계정에 '관심 없음'이 남지 않게).
 
 ## 사용법
 
@@ -170,3 +175,37 @@ matrix = np.stack([np.frombuffer(b, dtype=np.float32) for b in blobs])
 - `open_db`가 새 파일만 적용한다.
 
 마이그레이션 통합: `003_join_code.sql` 뒤에 `004_live_ai.sql`을 적용합니다. 기존 extraction 브랜치에서 실시간 AI를 버전 3으로 적용한 DB도 감지해 참가 코드만 추가하며 데이터를 유지합니다.
+
+## Gmail 초대 메일
+
+관리 → 멤버에서 한 명 추가하거나 CSV를 등록할 때 **초대 메일 보내기**를 선택합니다(화면 기본값 켜짐). 기존 API 호출은 `send_email: true`를 명시해야 발송합니다. 목록의 **초대 메일 다시 보내기**는 확인 창에서 수신 주소를 보여 주며, 기본적으로 비밀번호를 유지합니다.
+
+Gmail 계정에서 2단계 인증을 켠 후 [Google 앱 비밀번호](https://support.google.com/mail/answer/185833?hl=ko)를 만듭니다. 일반 Gmail 로그인 비밀번호 대신 앱 비밀번호를 사용합니다. 비밀값을 채팅·소스·커밋에 넣지 않습니다.
+
+서버를 실행할 **같은 터미널**에서 설정합니다(zsh):
+
+```zsh
+export CONFLAB_SMTP_USER='your-account@gmail.com'
+read -s 'CONFLAB_SMTP_PASSWORD?Gmail 앱 비밀번호 (입력 숨김): '
+export CONFLAB_SMTP_PASSWORD
+export CONFLAB_PUBLIC_URL='https://your-service.example.com'
+# 선택: CONFLAB_SMTP_HOST=smtp.gmail.com, CONFLAB_SMTP_PORT=587, CONFLAB_MAIL_FROM
+# 587은 STARTTLS, 465는 TLS 연결. TLS 없이 비밀번호를 보내지 않음.
+# 기존 DB를 다른 작업 폴더에서 쓰는 경우 절대경로로 지정:
+# export CONFLAB_DB='/absolute/path/to/conflab.db'
+UV_PROJECT_ENVIRONMENT=.venv.nosync uv run uvicorn conflab_api.app:app --port 8000
+```
+
+`CONFLAB_PUBLIC_URL`에는 `/app/` 이전 주소를 넣습니다. 기본값 `http://localhost:8000`은 본인 컴퓨터에서만 유효합니다. 다른 사람에게 초대하려면 상대가 접속 가능한 배포 주소 또는 네트워크 주소를 넣어야 하며, 이 설정 자체가 서버를 외부에 공개하지는 않습니다. UI 상단에 설정 상태와 주소가 표시됩니다.
+
+메일에는 이름, 학회 이름·기간·장소, 역할, 학회 접속 링크, 로그인 이메일이 들어갑니다. 새 계정에는 임시 비밀번호를 포함하고, 이미 가입된 계정은 기존 비밀번호로 안내합니다. 계정 저장이 완료된 뒤 SMTP에 전달하며, 발송 실패 또는 미설정이어도 멤버 등록은 유지합니다. CSV의 입력 오류는 기존처럼 전체 등록을 취소하고 아무 메일도 보내지 않습니다. 정상 CSV는 수신자별로 별도 메일을 보내고 각 결과를 표시합니다. SMTP 접수 성공은 받은편지함 도착 보장이 아니므로 스팸함도 확인합니다.
+
+**임시 비밀번호 재발급:** 이 기능 도입 후 해당 학회에서 초대로 새로 만든 계정 중, 다른 학회에 속하지 않고 주최자·호스트가 아닌 계정만 선택할 수 있습니다. 기존 계정과 도입 이전 계정은 생성 경위를 추측하지 않으며 안내 메일만 보냅니다. 재발급은 명시적으로 선택해야 하고 기존 비밀번호를 바꿉니다. SMTP 실패 시에도 새 비밀번호를 화면에서 한 번 확인할 수 있습니다. 비밀번호·메일 본문·SMTP 원문 오류는 서버 로그에 기록하지 않으며 응답은 `Cache-Control: no-store`입니다.
+
+테스트(실제 메일 발송 없음):
+
+```sh
+UV_PROJECT_ENVIRONMENT=.venv.nosync uv run pytest tests/test_invite_mail.py -q
+# frontend에서 npm run build 후 저장소 루트에서:
+uvx --with playwright python conference-lab/frontend/e2e/e2e_invite.py
+```

@@ -228,7 +228,7 @@ class GeminiClient:
         if self.offline:
             raise LLMError(f"{purpose}: not in cache and offline mode is on")
         if not self.api_key:
-            raise LLMError("GEMINI_API_KEY is not set (put it in the environment, never in files)")
+            raise LLMError("GEMINI_API_KEY is not set (configure it in the private .env and use run.py, or export it)")
 
         url = GEMINI_URL.format(model=self.model)
         attempt = 0

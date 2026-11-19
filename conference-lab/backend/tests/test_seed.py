@@ -14,9 +14,9 @@ def test_seed_counts(conn):
 
 def test_seed_reproduces_mockup_edge_cases(conn):
     talks = seed.seed(conn)["talks"]
-    assert material.ai_usable_slides(conn, talks["101-a2"])["reason"] == "ai_not_allowed"
+    assert material.ai_usable_slides(conn, talks["104-a2"])["reason"] == "ai_not_allowed"
     assert material.ai_usable_slides(conn, talks["104-p3"])["reason"] == "no_material"
-    usable = material.ai_usable_slides(conn, talks["102-a1"])["slides"]
+    usable = material.ai_usable_slides(conn, talks["104-a1"])["slides"]
     assert [s["page_no"] for s in usable] == [1, 2, 3, 4, 6]
     main = material.ai_usable_slides(conn, talks["101-a1"])["slides"]
     assert len(main) == 8 and "A100 80GB" in main[4]["parts"][0]["text"]

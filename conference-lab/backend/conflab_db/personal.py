@@ -117,3 +117,17 @@ def list_notes(conn: sqlite3.Connection, actor_id: int, user_id: int, talk_id: i
         "SELECT n.*, sl.page_no FROM note n LEFT JOIN slide sl ON sl.id = n.slide_id"
         " WHERE n.user_id = ? AND n.talk_id = ? ORDER BY n.slide_id IS NOT NULL, sl.page_no",
         (user_id, talk_id))
+
+
+def note_counts(conn: sqlite3.Connection, actor_id: int, user_id: int, conference_id: int) -> list[dict]:
+    """노트가 있는 발표와 개수 (본문은 주지 않는다): [{talk_id, slide_notes, memo}]. 발표 시작 순."""
+    _own(actor_id, user_id, "notes")
+    return _q.many(
+        conn,
+        "SELECT n.talk_id, coalesce(sum(n.slide_id IS NOT NULL), 0) AS slide_notes,"
+        " coalesce(sum(n.slide_id IS NULL), 0) AS memo"
+        " FROM note n JOIN talk t ON t.id = n.talk_id JOIN session s ON s.id = t.session_id"
+        " JOIN room r ON r.id = s.room_id"
+        " WHERE n.user_id = ? AND r.conference_id = ? AND trim(n.body) != ''"
+        " GROUP BY n.talk_id ORDER BY min(t.starts_at), min(r.code), n.talk_id",
+        (user_id, conference_id))

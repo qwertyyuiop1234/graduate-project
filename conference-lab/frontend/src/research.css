@@ -1,0 +1,81 @@
+/* 내 연구 (Research.jsx). 클래스 접두사 res-. 색·크기는 테마 토큰만 쓴다 (--v4-*, Astryx --color-* 등).
+   휴대폰: 제목 → 프로필 → 저장한 항목 → 노트 → 계정. 데스크톱(900+): 왼쪽 4칸 프로필·계정, 오른쪽 8칸 저장한 항목·노트 (§3.6) */
+.res-page h1 { margin: 0 0 16px; }
+.res-grid { display: flex; flex-direction: column; gap: 16px; }
+.res-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+@media (min-width: 900px) {
+  .res-grid { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 24px; align-items: start; }
+}
+
+/* 카드 (Astryx Card 대신 섹션 요소: 제목 단계·aria 이름을 직접 잡기 위해) */
+.res-card { background: var(--v4-surface); border: 1px solid var(--v4-line); border-radius: var(--v4-r-card); padding: 16px; min-width: 0; }
+.res-card h2, .res-card h3, .res-page p { margin: 0; }
+.res-sec-row { display: flex; align-items: center; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; }
+.res-sub-h { margin: 0 0 6px; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--v4-ink); }
+
+/* 연구 프로필 */
+.res-prof .res-sec-row { margin: -6px -6px 6px 0; }
+.res-dl { margin: 0; display: flex; flex-direction: column; }
+.res-dl dt { margin-top: 6px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--v4-ink-2); }
+.res-dl dt:first-child { margin-top: 0; }
+.res-dl dd { margin: 0; font-size: 15px; line-height: 22px; color: var(--v4-ink); overflow-wrap: anywhere; }
+.res-dl .res-kws { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.res-kws .v4-chip { height: 24px; }
+.res-page .res-privacy { margin-top: 10px; }
+.res-noprof { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.res-notice { display: flex; align-items: flex-start; gap: 6px; font-size: 15px; line-height: 22px; color: var(--v4-ink); }
+.res-notice .v4-ic { margin-top: 3px; color: var(--v4-ink-2); }
+
+/* 계정 */
+.res-acct { display: flex; flex-direction: column; gap: 4px; }
+.res-who { font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
+.res-acts { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 4px 0 0 -12px; }
+.res-theme { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; }
+
+/* 저장한 항목 */
+.res-saved { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.res-saved h2:focus { outline: none; }
+.res-saved h2:focus-visible { outline: 2px solid var(--v4-accent); outline-offset: 2px; border-radius: 4px; }
+.res-empty { padding: 14px 16px; border-radius: var(--v4-r-card); background: var(--v4-surface); border: 1px solid var(--v4-line);
+  color: var(--v4-ink-2); font-size: 13px; line-height: 18px; font-weight: 500; }
+.res-skel { display: flex; flex-direction: column; gap: 8px; }
+.res-group { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.res-g-h a { color: var(--v4-accent); text-decoration: none; display: inline-block; padding: 11px 0; margin: -11px 0; }
+.res-items { width: 100%; display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+
+/* 사실: 4px 실선 막대 (D18). 근거 부족은 앰버 막대 + 이유 줄. 점선은 쓰지 않는다 */
+.res-fact { border-left: 4px solid var(--v4-ok-bar); padding-left: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.res-fact.is-weak { border-left-color: var(--v4-weak-bar); }
+.res-fact .v4-mk { font-weight: 700; }
+.res-reason { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--v4-weak); }
+.res-claim { font-size: 15px; line-height: 22px; font-weight: 600; color: var(--v4-ink); }
+.res-fact.is-weak .res-claim { font-weight: 400; color: var(--v4-ink-2); }
+.res-ffoot { align-self: stretch; display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; margin-top: 2px; }
+.res-evchip { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border-radius: 999px;
+  background: var(--v4-accent-bg); color: var(--v4-accent); box-shadow: inset 0 0 0 1px var(--v4-accent); font-size: 13px; font-weight: 700;
+  white-space: nowrap; text-decoration: none; }
+.res-evchip::after { content: ""; position: absolute; inset: -6px -2px; }
+.res-foot { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; min-height: 44px; }
+
+/* AI 제안: 보라 점선 구역 + '◆ AI 제안 · 연구자 검토 필요' 배지 (D19) */
+.res-ai { display: flex; flex-direction: column; gap: 2px; padding: 10px 4px 0 12px; border-radius: var(--v4-r-card);
+  border: 1.5px dashed var(--v4-ai-line); background: var(--v4-ai-bg); }
+.res-ai-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--v4-ai); }
+.res-ai-t { padding-right: 8px; font-size: 15px; line-height: 22px; color: var(--v4-ink); }
+.res-ai .v4-mk { vertical-align: baseline; }
+.res-ai-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; }
+.res-ref { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; color: var(--v4-accent); font-size: 13px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px; }
+
+/* 노트가 있는 발표 */
+.res-nlist { list-style: none; margin: 0; padding: 0; background: var(--v4-surface); border: 1px solid var(--v4-line); border-radius: var(--v4-r-card); }
+.res-nlist > li + li { border-top: 1px solid var(--v4-line); }
+.res-nrow { display: flex; align-items: center; gap: 8px; min-height: var(--v4-row); padding: 8px 10px 8px 16px; color: var(--v4-ink); text-decoration: none; }
+.res-nrow:focus-visible { outline-offset: -3px; border-radius: var(--v4-r-card); }
+.res-nrow-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.res-nrow-m { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+
+@media (hover: hover) {
+  .res-g-h a:hover, .res-nrow:hover .v4-t-row { text-decoration: underline; text-underline-offset: 3px; }
+  .res-evchip:hover { background: var(--v4-surface); }
+}

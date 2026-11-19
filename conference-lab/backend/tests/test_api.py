@@ -44,7 +44,7 @@ def test_conference_view_has_timetable_and_material_flags(seeded):
     rooms = body["timetable"]["rooms"]
     talks = {t["id"]: t for r in rooms for s in r["sessions"] for t in s["talks"]}
     assert len(rooms) == 4 and len(talks) == 40 and len(body["timetable"]["common_events"]) == 4
-    assert talks[seeded["talks"]["101-a2"]]["ai_allowed"] is False
+    assert talks[seeded["talks"]["104-a2"]]["ai_allowed"] is False
     assert talks[seeded["talks"]["104-p3"]]["no_material"] is True
 
 
@@ -84,7 +84,7 @@ def test_talk_detail_slides_and_notes(seeded):
     c.put(f"/api/talks/{main}/notes", json={"slide_id": None, "body": ""})
     d = c.get(f"/api/talks/{main}").json()
     assert d["notes"]["2"] == "새 노트" and d["memo"] == ""
-    failed = c.get(f"/api/talks/{seeded['talks']['102-a1']}").json()["slides"][4]
+    failed = c.get(f"/api/talks/{seeded['talks']['104-a1']}").json()["slides"][4]
     assert failed["failed"] is True and failed["text"] == ""
     assert c.get(f"/api/talks/{seeded['talks']['104-p3']}").json()["access"] == "no_material"
 
@@ -116,9 +116,36 @@ def test_analysis_run_save_and_feedback(seeded):
     assert other.post(f"/api/analysis-items/{item}/save").status_code == 403
 
 
+def test_analysis_items_carry_their_quotes(seeded):
+    """사실은 인용 원문을 같이 보낸다: 화면이 주장 아래 인용을 보여 주고 근거 슬라이드에서 강조한다 (D18·D22)."""
+    c, main = client(), seeded["talks"]["101-a1"]
+    a = c.post(f"/api/talks/{main}/analysis", json={}).json()
+    fact = next(i for i in a["items"] if i["kind"] == "fact")
+    assert fact["pages"] == [e["page_no"] for e in fact["evidence"]]  # 예전 화면용 쪽 번호도 그대로
+    assert all(e["quote"] for e in fact["evidence"])
+    d = c.get(f"/api/talks/{main}").json()
+    again = next(i for i in d["analysis"]["items"] if i["id"] == fact["id"])
+    assert again["evidence"] == fact["evidence"]
+    c.post(f"/api/analysis-items/{fact['id']}/save")
+    saved = c.get(f"/api/talks/{main}").json()["saved_items"]
+    assert saved[0]["evidence"] == fact["evidence"]
+    research = c.get(f"/api/conferences/{SLUG}/research").json()["saved_items"]
+    assert research[0]["evidence"] == fact["evidence"]
+
+
+def test_dismiss_is_not_recorded_for_another_account(seeded):
+    """'관심 없음'은 되돌리기 시간이 지난 뒤 보낸다. 그 사이 다른 계정으로 바뀌었으면 그 계정에 기록하지 않는다."""
+    c, t = client(), seeded["talks"]
+    me = c.get("/api/me").json()["id"]
+    assert c.post(f"/api/recommendations/{t['101-a4']}/dismiss", json={"expect_user_id": me + 1000}).status_code == 409
+    assert c.get(f"/api/conferences/{SLUG}/mine").json()["dismissed"] == []
+    assert c.post(f"/api/recommendations/{t['101-a4']}/dismiss", json={"expect_user_id": me}).status_code == 200
+    assert c.get(f"/api/conferences/{SLUG}/mine").json()["dismissed"] == [t["101-a4"]]
+
+
 def test_analysis_refused_by_ai_gate(seeded):
     c = client()
-    assert c.post(f"/api/talks/{seeded['talks']['101-a2']}/analysis", json={}).status_code == 409
+    assert c.post(f"/api/talks/{seeded['talks']['104-a2']}/analysis", json={}).status_code == 409
     assert c.post(f"/api/talks/{seeded['talks']['104-p3']}/analysis", json={}).status_code == 409
 
 

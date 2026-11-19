@@ -1,7 +1,7 @@
 # 가상환경은 iCloud 동기화에서 빼기 위해 .venv.nosync에 둔다 (AGENTS.md §7).
 export UV_PROJECT_ENVIRONMENT := .venv.nosync
 
-PY := uv run python -m conflab
+PY := python3 ../run.py prototype
 
 .PHONY: setup test collect collect-dry extract sample review search pool queries analyze verify facts prefs report vlm demo summarize recommend experiment
 

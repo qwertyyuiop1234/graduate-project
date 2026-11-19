@@ -136,7 +136,7 @@ def test_gate_refusal_fails_job_without_any_request(world, tmp_path: Path):
     path, info = world
     w, t = worker(path, tmp_path, [])
     uid = info["users"]["attendee"]
-    a = enqueue(path, uid, "analysis", talk_id=info["talks"]["101-a2"])
+    a = enqueue(path, uid, "analysis", talk_id=info["talks"]["104-a2"])
     s = enqueue(path, uid, "summary", talk_id=info["talks"]["104-p3"])
     assert w.run_once() and w.run_once()
     assert "AI 처리를 허용하지 않음" in job_row(path, a)["error"]
@@ -187,9 +187,9 @@ def test_recommend_ranks_talks_and_writes_reasons_only_for_ai_allowed(world, tmp
     uid, talks = info["users"]["attendee"], info["talks"]
     conn = open_db(path)
     with conn:
-        # AI 처리 비허용 발표(101-a2)와 가까운 프로필
-        personal.upsert_profile(conn, uid, topic="PagedAttention 단편화 없는 KV 메모리 관리", problem="KV 메모리 단편화",
-                                keywords=["PagedAttention", "KV cache"])
+        blocked_talk = _q.one(conn, "SELECT title, subtitle FROM talk WHERE id = ?", (talks["104-a2"],))
+        personal.upsert_profile(conn, uid, topic=blocked_talk["title"], problem=blocked_talk["subtitle"],
+                                keywords=blocked_talk["title"].split())
         analysis.add_feedback(conn, uid, "irrelevant", recommended_talk_id=talks["101-a1"])
     conn.close()
     reply = {"reason": "KV 메모리 관리와 관련", "slide_ids": ["talk3/s002", "talk40/s001"]}
@@ -206,12 +206,12 @@ def test_recommend_ranks_talks_and_writes_reasons_only_for_ai_allowed(world, tmp
     ids = [i["talk_id"] for i in items]
     assert talks["101-a1"] not in ids  # '관심 없음'으로 뺀 발표
     blocked = items[0]  # 자료를 AI에 쓸 수 없어도 초록이 가장 가까우면 맨 위에 온다
-    assert blocked["talk_id"] == talks["101-a2"]
+    assert blocked["talk_id"] == talks["104-a2"]
     assert blocked["reason_source"] == "none" and blocked["pages"] == []
     assert len(t.calls) == sum(1 for i in items if i["reason_source"] == "ai")
     for i in range(len(t.calls)):
-        assert "단편화 없는 KV 메모리 관리 · " not in sent_text(t, i)  # 비허용 자료의 슬라이드는 보내지 않는다
-    assert run["profile"]["topic"].startswith("PagedAttention")
+        assert f"[slide_id: talk{talks['104-a2']}/" not in sent_text(t, i)
+    assert run["profile"]["topic"] == blocked_talk["title"]
 
 
 def test_serve_once_recovers_interrupted_jobs_and_clears_heartbeat(world, tmp_path: Path):
@@ -222,7 +222,7 @@ def test_serve_once_recovers_interrupted_jobs_and_clears_heartbeat(world, tmp_pa
     with conn:
         jobs.claim_next(conn)  # 멈춘 작업자가 가져가 놓고 끝내지 못한 작업
     conn.close()
-    queued = enqueue(path, uid, "analysis", talk_id=info["talks"]["101-a2"])
+    queued = enqueue(path, uid, "analysis", talk_id=info["talks"]["104-a2"])
     w, _ = worker(path, tmp_path, [])
     assert serve(w, once=True) == 1
     assert job_row(path, stuck)["error"] == jobs.INTERRUPTED

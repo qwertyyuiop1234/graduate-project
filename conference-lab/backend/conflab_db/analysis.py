@@ -176,3 +176,39 @@ def dismissed_talks(conn: sqlite3.Connection, user_id: int, conference_id: int) 
         " WHERE f.user_id = ? AND r.conference_id = ? AND f.label = 'irrelevant' ORDER BY f.recommended_talk_id",
         (user_id, conference_id))
     return [r["talk_id"] for r in rows]
+
+
+_IN_CONFERENCE = (" JOIN talk t ON t.id = a.talk_id JOIN session s ON s.id = t.session_id"
+                  " JOIN room r ON r.id = s.room_id")
+
+
+def saved_items_in_conference(conn: sqlite3.Connection, user_id: int, conference_id: int) -> list[dict]:
+    """내 연구 화면: 이 사용자가 이 학회 발표들에서 고른(saved_to_note) 항목. 발표 시작 순, 같은 발표는 결과·위치 순.
+    다른 사람의 결과는 user_id 조건으로 처음부터 빠진다 (AGENTS.md §4.3)."""
+    items = _q.many(
+        conn,
+        "SELECT i.*, a.talk_id, a.created_at AS analysis_created_at FROM analysis_item i"
+        " JOIN analysis a ON a.id = i.analysis_id" + _IN_CONFERENCE +
+        " WHERE a.user_id = ? AND r.conference_id = ? AND i.saved_to_note = 1"
+        " ORDER BY t.starts_at, r.code, t.id, a.id, i.position",
+        (user_id, conference_id))
+    return _with_evidence(conn, items)
+
+
+def latest_counts_in_conference(conn: sqlite3.Connection, user_id: int, conference_id: int) -> list[dict]:
+    """발표마다 이 사용자의 가장 최근 분석 결과의 개수 (내 일정의 '결과 있음 · 사실 3 · AI 제안 5').
+    facts = 사실 전체, verified/insufficient = 그중 인용 확인됨/근거 부족, suggestions = 사실이 아닌 항목(AI 제안)."""
+    return _q.many(
+        conn,
+        "SELECT a.id, a.talk_id, a.created_at, a.model_id, a.profile,"
+        " count(i.id) AS items,"
+        " coalesce(sum(i.kind = 'fact'), 0) AS facts,"
+        " coalesce(sum(i.kind = 'fact' AND i.evidence_status = 'verified'), 0) AS verified,"
+        " coalesce(sum(i.kind = 'fact' AND i.evidence_status != 'verified'), 0) AS insufficient,"
+        " coalesce(sum(i.kind != 'fact'), 0) AS suggestions"
+        " FROM analysis a" + _IN_CONFERENCE +
+        " LEFT JOIN analysis_item i ON i.analysis_id = a.id"
+        " WHERE a.user_id = ? AND r.conference_id = ?"
+        " AND a.id = (SELECT max(a2.id) FROM analysis a2 WHERE a2.user_id = a.user_id AND a2.talk_id = a.talk_id)"
+        " GROUP BY a.id ORDER BY t.starts_at, r.code, t.id",
+        (user_id, conference_id))
