@@ -52,7 +52,7 @@ npm run build    # dist/ → FastAPI가 http://localhost:8000/app/ 에서 내보
 ~/dev/conflab-ui-v4/conference-lab/scripts/run-all.sh --reset  # DB를 새로 만든 뒤 켜기 (있던 DB는 지움)
 ```
 
-- 아래 '예전 화면과 나란히 보기'의 1)–4)를 한 터미널에서 한다. DB가 없으면 만들고(가상 학회 + 101~105호 실제 발표 40개, 묶음이 다 없으면 105호에 1건만), 다 켜지면 주소와 계정을 보여 준다.
+- 아래 '예전 화면과 나란히 보기'의 1)–4)를 한 터미널에서 한다. DB가 없으면 만들고(가상 학회 + 101~105호 실제 발표 40개. 103~105호 묶음이 없으면 101·102호 20개만, 그것도 없으면 105호에 1건만), 다 켜지면 주소와 계정을 보여 준다.
 - 키·경로는 저장소 루트 `.env`에서 읽는다 (`run.py`와 같은 파일, `../docs/environment-setup.md`). 셸에서 export한 값이 우선한다.
 - 작업자는 `GEMINI_API_KEY`가 있을 때만 켠다. 모델을 올리는 1분쯤 뒤 '실시간 AI 작업자 준비됨'이 뜬다.
 - Ctrl+C 하나로 모두 끈다. 로그는 `backend/data.nosync/logs/{api,v4,old,worker}.log`.
@@ -109,6 +109,7 @@ for d in $(awk -F '\t' 'NR > 1 && $4 != "demo" {print $1}' ../eval/decks.tsv | g
 - 신규 덱은 원본·추출 결과를 `data.nosync` 아래에 두고 `export-demo --slides-only --manifest <수집 매니페스트> --extracted <추출 폴더> --deck <덱 ID> --out <팩 폴더>/<덱 ID>.json`으로 묶는다. 신규 덱의 AI 처리 정책은 `eval/decks.tsv`에서 가져온다.
 - 기존 사전 분석 파일이 없는 환경에서는 `export-demo --without-analysis --manifest <수집 매니페스트> --abstracts <초록 폴더>`와 같은 덱·추출·출력 인자로 슬라이드와 수집한 초록을 복원한다. 실시간 AI가 꺼져 있고 사전 결과가 없는 실제 발표에는 분석 결과 없음이 표시된다.
 - 새 시드에는 40개 묶음으로 `--program`을 실행한다. 101·102호가 이미 실제 프로그램인 DB에는 신규 묶음 20개와 `--program <팩 폴더> --expansion-only`를 사용한다. 필요한 팩이 누락되면 DB를 변경하지 않는다.
+- 101·102호 묶음 20개만 있으면 `--program <팩 폴더> --base-only`: 101·102호만 실제 발표로 바꾸고 103·104호(화면 예시 포함)는 가상 그대로 둔다. 나중에 묶음 20개를 더 받으면 `--expansion-only`로 103~105호를 채운다.
 - 단일 팩 모드는 105호가 VLM으로 배정되기 전에 쓸 수 있다. 프로그램 확장 시 단일 팩 세션을 정리한 뒤 105호를 VLM에 배정한다.
 
 - 예전: http://localhost:5173/app/ · 새: http://localhost:5174/app/ (가상 계정 `attendee@example.com` / `seed-password`)

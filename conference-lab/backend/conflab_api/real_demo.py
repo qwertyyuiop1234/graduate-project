@@ -4,6 +4,8 @@
     python -m conflab_api.real_demo data.nosync/conflab.db data.nosync/real_demo_pack.json
     # the real program, using one pack per deck
     python -m conflab_api.real_demo data.nosync/conflab.db --program data.nosync/real_packs
+    # only rooms 101·102 (the first 20 decks); 103·104 stay fictional. --expansion-only adds 103–105 later
+    python -m conflab_api.real_demo data.nosync/conflab.db --program data.nosync/real_packs --base-only
 
 Packs come from `python -m conflab export-demo` in prototype/ (one file per deck; for --program,
 <dir>/<deck_id>.json for every deck in PROGRAM). Run the seed first. Running either form again gives
@@ -115,12 +117,19 @@ def _prepare_expansion(conn, actor_id: int, conf: dict, rows: list[tuple]) -> No
                    (session["id"], _end(starts_at, i), _end(starts_at, i + 1), talk["id"]))
 
 
-def _program_rows(expansion_only: bool) -> list[tuple]:
-    return [row for row in PROGRAM if not expansion_only or row[0] in ("103", "104", "105")]
+BASE_ROOMS = ("101", "102")
 
 
-def program_decks(*, expansion_only: bool = False) -> list[str]:
-    return [d for *_, decks in _program_rows(expansion_only) for d in decks]
+def _program_rows(expansion_only: bool, base_only: bool = False) -> list[tuple]:
+    if expansion_only:
+        return [row for row in PROGRAM if row[0] not in BASE_ROOMS]
+    if base_only:
+        return [row for row in PROGRAM if row[0] in BASE_ROOMS]
+    return list(PROGRAM)
+
+
+def program_decks(*, expansion_only: bool = False, base_only: bool = False) -> list[str]:
+    return [d for *_, decks in _program_rows(expansion_only, base_only) for d in decks]
 
 
 def _require_original_program(conn, conf: dict) -> None:
@@ -138,18 +147,23 @@ def _require_original_program(conn, conf: dict) -> None:
 
 
 def load_program(conn, actor_id: int, conf: dict, packs: dict[str, dict], *,
-                 expansion_only: bool = False) -> list[tuple[int, str]]:
-    """Replace the PROGRAM slots with their packs. Call inside `with conn:`. Returns [(talk id, deck id)]."""
+                 expansion_only: bool = False, base_only: bool = False) -> list[tuple[int, str]]:
+    """Replace the PROGRAM slots with their packs. Call inside `with conn:`. Returns [(talk id, deck id)].
+
+    base_only fills rooms 101·102 and leaves the seeded 103·104 as they are (no room 105).
+    """
+    if expansion_only and base_only:
+        raise ValueError("expansion_only and base_only exclude each other")
     day = conf["start_date"]
     if expansion_only:
         _require_original_program(conn, conf)
     _remove_standalone_session(conn, _room(conn, conf["id"], demo.DEMO_ROOM), day)
-    expansion = [row for row in PROGRAM if row[0] in ("103", "104", "105")]
+    expansion = [] if base_only else [row for row in PROGRAM if row[0] not in BASE_ROOMS]
     if expansion:
         _prepare_expansion(conn, actor_id, conf, expansion)
     done = []
     changed = False
-    for code, start, track, name, decks in _program_rows(expansion_only):
+    for code, start, track, name, decks in _program_rows(expansion_only, base_only):
         room = _q.get(conn, "SELECT * FROM room WHERE conference_id = ? AND code = ?", (conf["id"], code), "room")
         session = _q.get(conn, "SELECT * FROM session WHERE room_id = ? AND starts_at = ?", (room["id"], f"{day}T{start}"),
                          "session")
@@ -172,7 +186,7 @@ def load_program(conn, actor_id: int, conf: dict, packs: dict[str, dict], *,
                     raise ValidationError(f"room {code} {start}: already has another real pack in slot {row['id']}")
                 demo.replace_talk(conn, actor_id, row["id"], pack)
                 changed = True
-            elif code not in ("101", "102") and existing["ai_processing"] != demo.ai_processing(pack):
+            elif code not in BASE_ROOMS and existing["ai_processing"] != demo.ai_processing(pack):
                 raise ValidationError(f"room {code} {start}: AI setting differs for {deck_id}")
             done.append((row["id"], deck_id))
     # 지난 추천의 이유는 바뀌기 전 발표를 가리킬 수 있다
@@ -187,17 +201,21 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("pack", type=Path, nargs="?", help="한 건만 105호에 넣을 묶음")
     p.add_argument("--program", type=Path, metavar="DIR", help="실제 발표 프로그램: DIR/<deck_id>.json")
     p.add_argument("--expansion-only", action="store_true", help="101·102호가 이미 실제 프로그램일 때 103·104·105호만 반영")
+    p.add_argument("--base-only", action="store_true",
+                   help="101·102호(덱 20개)만 반영. 103·104호는 가상 그대로 두고, 나중에 --expansion-only로 넓힐 수 있음")
     p.add_argument("--slug", default="acl2026-fictional")
     args = p.parse_args(argv)
     if (args.pack is None) == (args.program is None):
         p.error("give either a pack file or --program DIR")
-    if args.expansion_only and args.program is None:
-        p.error("--expansion-only requires --program")
+    if (args.expansion_only or args.base_only) and args.program is None:
+        p.error("--expansion-only and --base-only require --program")
+    if args.expansion_only and args.base_only:
+        p.error("give either --expansion-only or --base-only")
     if not args.db.exists():
         print(f"{args.db} not found (run python -m conflab_db.seed first)", file=sys.stderr)
         return 2
     if args.program is not None:
-        deck_ids = program_decks(expansion_only=args.expansion_only)
+        deck_ids = program_decks(expansion_only=args.expansion_only, base_only=args.base_only)
         missing = [d for d in deck_ids if not (args.program / f"{d}.json").exists()]
         if missing:  # 일부만 바꾸면 실제·가상이 섞인 세션이 생기므로 하나라도 없으면 아무것도 바꾸지 않는다
             print(f"missing packs in {args.program}: {', '.join(missing)}", file=sys.stderr)
@@ -216,7 +234,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
-                done = load_program(conn, org["user_id"], conf, packs, expansion_only=args.expansion_only)
+                done = load_program(conn, org["user_id"], conf, packs, expansion_only=args.expansion_only,
+                                    base_only=args.base_only)
         except ValidationError as e:
             print(str(e), file=sys.stderr)
             return 2

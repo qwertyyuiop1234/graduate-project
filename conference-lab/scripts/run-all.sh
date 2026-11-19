@@ -113,11 +113,22 @@ done
 make_db() {
   say "DB 만드는 중: $DB"
   (cd "$BACK" && "$PY" -m conflab_db.seed "$DB" --force) || die "seed 실패"
-  if (cd "$BACK" && "$PY" -m conflab_api.real_demo "$DB" --program "$PACKS"); then
+  # 묶음이 하나라도 모자라면 real_demo는 DB를 바꾸지 않고 2로 끝난다: 40개 → 101·102호 20개 → 1건 순서로 시도
+  local full out
+  if full=$(cd "$BACK" && "$PY" -m conflab_api.real_demo "$DB" --program "$PACKS" 2>&1); then
+    say "$full"; return 0
+  fi
+  full="${full##*$'\n'}"
+  say "전체 프로그램(101~105호 40개)은 넣지 못함: ${full:0:160}"
+  if out=$(cd "$BACK" && "$PY" -m conflab_api.real_demo "$DB" --program "$PACKS" --base-only 2>&1); then
+    say "$out"
+    say "→ 101·102호만 실제 발표로 넣음 (103·104호는 가상). 나머지 묶음을 받은 뒤: real_demo <db> --program <폴더> --expansion-only"
     return 0
   fi
+  out="${out##*$'\n'}"
+  say "101·102호 실제 프로그램도 넣지 못함: ${out:0:160}"
   if [ -f "$ONE_PACK" ]; then
-    say "실제 프로그램 묶음(101~105호 40개)이 다 없음 ($PACKS) → 105호에 실제 발표 1건만"
+    say "→ 105호에 실제 발표 1건만"
     (cd "$BACK" && "$PY" -m conflab_api.real_demo "$DB" "$ONE_PACK") || die "real_demo 실패"
   else
     say "실제 발표 묶음 없음 → 가상 학회만"
