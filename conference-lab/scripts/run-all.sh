@@ -3,26 +3,62 @@
 # Ctrl+C 하나로 모두 끈다.
 #
 #   scripts/run-all.sh              그대로 켜기 (DB가 없으면 만든다)
-#   scripts/run-all.sh --reset      DB를 새로 만든 뒤 켜기 (있던 DB는 지움: 가상 학회 + 101·102호 실제 공개 발표 20개)
+#   scripts/run-all.sh --reset      DB를 새로 만든 뒤 켜기 (있던 DB는 지움: 가상 학회 + 101~105호 실제 공개 발표 40개)
 #   옵션  --no-worker  작업자 끄기 (Gemini 호출 없음, 미리 만든 결과만)
 #         --no-old     예전 화면 끄기
 #         --open       새 화면을 브라우저로 열기
 #
-# 경로는 환경 변수로 바꿀 수 있다
+# 키와 경로는 저장소 루트 .env에서 읽는다 (팀 공통, docs/environment-setup.md · .env.example). 값은 화면에 찍지 않는다.
+#   셸에서 export한 값이 .env보다 우선한다 (run.py · uv --env-file과 같음). GEMINI_API_KEY가 없으면 작업자 없이 켠다.
+#   CONFLAB_DB · CONFLAB_DATA · CONFLAB_IMAGE_ROOT의 상대경로는 저장소 루트 기준
 #   CONFLAB_ORIG        원래 폴더의 conference-lab (예전 화면 · prototype 가상환경 · 슬라이드 그림이 여기 있음)
 #   CONFLAB_IMAGE_ROOT  슬라이드 그림 폴더 (기본: $CONFLAB_ORIG/prototype/data.nosync/extracted)
 #   V4_PORT             새 화면 포트 (기본 5174). API는 예전 화면이 :8000으로 고정해 부르므로 8000
 # 로그: backend/data.nosync/logs/{api,v4,old,worker}.log
-# GEMINI_API_KEY는 환경 변수 또는 ~/.zshrc에서 읽는다 (화면에 찍지 않음). 없으면 작업자 없이 켠다.
 
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$ROOT/.." && pwd)"
+
+# 루트 .env: KEY=값 줄만 읽는다 (셸 코드로 실행하지 않음). 이미 export된 이름은 건드리지 않는다. 값은 찍지 않는다.
+ENV_FILE="$REPO/.env"
+if [ -f "$ENV_FILE" ]; then
+  env_names="" n=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    line="${line%$'\r'}"
+    line="${line#"${line%%[![:space:]]*}"}"          # 앞 공백
+    case "$line" in ''|'#'*) continue ;; esac
+    line="${line#export }"
+    key="${line%%=*}" val="${line#*=}"
+    if [ "$key" = "$line" ] || ! [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+      printf '.env %d번째 줄을 읽지 못해 건너뜀 (KEY=값 형식이 아님)\n' "$n" >&2; continue
+    fi
+    [ -n "${!key+x}" ] && continue                   # 셸 값 우선
+    case "$val" in
+      \"*\") val="${val#\"}" val="${val%\"}" ;;
+      \'*\') val="${val#\'}" val="${val%\'}" ;;
+      *) val="${val%% #*}" val="${val%"${val##*[![:space:]]}"}" ;;   # 줄 끝 주석 · 공백
+    esac
+    export "$key=$val"
+    env_names="$env_names $key"
+  done < "$ENV_FILE"
+  printf '.env 읽음:%s\n' "${env_names:- (새 값 없음)}"
+  unset line key val n env_names
+fi
+for key in CONFLAB_DB CONFLAB_DATA CONFLAB_IMAGE_ROOT; do  # 빈 값은 기본값으로, 상대경로는 저장소 루트 기준
+  val="${!key-}"
+  if [ -z "$val" ]; then unset "$key"
+  else case "$val" in /*) ;; '~/'*) export "$key=$HOME/${val#'~/'}" ;; *) export "$key=$REPO/$val" ;; esac; fi
+done
+unset key val
+
 ORIG="${CONFLAB_ORIG:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/computer_science/3/2/졸프/conference-lab}"
 BACK="$ROOT/backend"
 FRONT="$ROOT/frontend"
 PY="$BACK/.venv.nosync/bin/python"
-DB="$BACK/data.nosync/conflab.db"
+DB="${CONFLAB_DB:-$BACK/data.nosync/conflab.db}"
 PACKS="$BACK/data.nosync/real_packs"
 ONE_PACK="$BACK/data.nosync/real_demo_pack.json"
 LOGS="$BACK/data.nosync/logs"
@@ -40,7 +76,7 @@ for a in "$@"; do
     --no-worker) WORKER=0 ;;
     --no-old) OLD=0 ;;
     --open) OPEN=1 ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^$/p' "$0"; exit 0 ;;
     *) echo "모르는 옵션: $a (--help)" >&2; exit 2 ;;
   esac
 done
@@ -59,14 +95,11 @@ if [ "$OLD" = 1 ] && [ ! -d "$ORIG/frontend/node_modules" ]; then
 fi
 [ -d "$IMG" ] || say "슬라이드 그림 폴더 없음 ($IMG) → 실제 발표는 추출 텍스트로 보임"
 
-WORKER_VIA_ZSH=0
 if [ "$WORKER" = 1 ]; then
   if [ ! -x "$PROTO/.venv.nosync/bin/python" ]; then
     say "prototype 가상환경 없음 ($PROTO/.venv.nosync) → 작업자 없이 켬"; WORKER=0
   elif [ -z "${GEMINI_API_KEY:-}" ]; then
-    # 키는 ~/.zshrc에만 있을 수 있다: 있는지만 확인하고 값은 읽지 않는다
-    if zsh -ic '[[ -n ${GEMINI_API_KEY:-} ]]' >/dev/null 2>&1; then WORKER_VIA_ZSH=1
-    else say "GEMINI_API_KEY 없음 → 작업자 없이 켬 (분석·요약·추천은 미리 만든 결과만)"; WORKER=0; fi
+    say "GEMINI_API_KEY 없음 ($ENV_FILE 또는 환경 변수) → 작업자 없이 켬 (분석·요약·추천은 미리 만든 결과만)"; WORKER=0
   fi
 fi
 
@@ -84,7 +117,7 @@ make_db() {
     return 0
   fi
   if [ -f "$ONE_PACK" ]; then
-    say "실제 프로그램 묶음이 다 없음 → 105호에 실제 발표 1건만"
+    say "실제 프로그램 묶음(101~105호 40개)이 다 없음 ($PACKS) → 105호에 실제 발표 1건만"
     (cd "$BACK" && "$PY" -m conflab_api.real_demo "$DB" "$ONE_PACK") || die "real_demo 실패"
   else
     say "실제 발표 묶음 없음 → 가상 학회만"
@@ -97,7 +130,7 @@ mkdir -p "$LOGS"
 NAMES=() PIDS=()
 start() {  # start <이름> <명령…>: 로그는 $LOGS/<이름>.log
   local name=$1; shift
-  # 입력은 터미널에서 떼어 둔다 (백그라운드의 zsh -i가 터미널을 읽으려다 멈추지 않게)
+  # 입력은 터미널에서 떼어 둔다 (백그라운드 작업이 터미널을 읽으려다 멈추지 않게)
   "$@" </dev/null >"$LOGS/$name.log" 2>&1 &
   NAMES+=("$name"); PIDS+=("$!")
 }
@@ -138,10 +171,8 @@ run_api() {
 run_v4() { cd "$FRONT" && CONFLAB_API="http://127.0.0.1:$API_PORT" exec npm run dev -- --port "$V4_PORT" --strictPort; }
 run_old() { cd "$ORIG/frontend" && exec npm run dev -- --port "$OLD_PORT" --strictPort; }
 # 모델(bge-m3 · 리랭커 · MiniCheck)은 이미 받아 둔 것을 쓴다 (허브 확인 요청이 멈춘 적이 있어 오프라인으로)
-WORKER_CMD='cd "$CONFLAB_RUN_PROTO" && HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONUNBUFFERED=1 exec .venv.nosync/bin/python -m conflab worker --db "$CONFLAB_RUN_DB"'
 run_worker() {
-  export CONFLAB_RUN_PROTO="$PROTO" CONFLAB_RUN_DB="$DB"
-  if [ "$WORKER_VIA_ZSH" = 1 ]; then exec zsh -ic "$WORKER_CMD"; else eval "$WORKER_CMD"; fi
+  cd "$PROTO" && HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONUNBUFFERED=1 exec .venv.nosync/bin/python -m conflab worker --db "$DB"
 }
 
 wait_http() {  # wait_http <이름> <주소> <초>: 응답이 오면 (상태 코드 무관) 준비됨

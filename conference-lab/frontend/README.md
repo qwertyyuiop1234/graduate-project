@@ -52,8 +52,9 @@ npm run build    # dist/ → FastAPI가 http://localhost:8000/app/ 에서 내보
 ~/dev/conflab-ui-v4/conference-lab/scripts/run-all.sh --reset  # DB를 새로 만든 뒤 켜기 (있던 DB는 지움)
 ```
 
-- 아래 '예전 화면과 나란히 보기'의 1)–4)를 한 터미널에서 한다. DB가 없으면 만들고(가상 학회 + 101·102호 실제 발표 20개), 다 켜지면 주소와 계정을 보여 준다.
-- 작업자는 `GEMINI_API_KEY`(환경 변수 또는 `~/.zshrc`)가 있을 때만 켠다. 모델을 올리는 1분쯤 뒤 '실시간 AI 작업자 준비됨'이 뜬다.
+- 아래 '예전 화면과 나란히 보기'의 1)–4)를 한 터미널에서 한다. DB가 없으면 만들고(가상 학회 + 101~105호 실제 발표 40개, 묶음이 다 없으면 105호에 1건만), 다 켜지면 주소와 계정을 보여 준다.
+- 키·경로는 저장소 루트 `.env`에서 읽는다 (`run.py`와 같은 파일, `../docs/environment-setup.md`). 셸에서 export한 값이 우선한다.
+- 작업자는 `GEMINI_API_KEY`가 있을 때만 켠다. 모델을 올리는 1분쯤 뒤 '실시간 AI 작업자 준비됨'이 뜬다.
 - Ctrl+C 하나로 모두 끈다. 로그는 `backend/data.nosync/logs/{api,v4,old,worker}.log`.
 - 옵션: `--no-worker`(Gemini 호출 없음) · `--no-old`(예전 화면 빼기) · `--open`(브라우저 열기). 포트가 이미 쓰이고 있으면 켜지 않고 알려 준다.
 
