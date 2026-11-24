@@ -1,0 +1,30 @@
+{
+  "profile_id": "m10",
+  "synthetic": true,
+  "note": "가상 연구자 목업 프로필. 실제 사람이 아니므로 동의 절차 대상 아님. 다른 사람의 실제 프로필은 eval/profiles/에 둔다.",
+  "persona": "학부 연구생 (한국어로만 작성, 주제가 막연함)",
+  "topic": "LLM을 빠르게 돌리는 방법",
+  "problem": "졸업 프로젝트로 언어 모델 추론 속도를 높이는 걸 해 보고 싶은데 어디서부터 봐야 할지 모르겠음",
+  "keywords": [
+    "언어 모델",
+    "추론 속도",
+    "캐시",
+    "GPU"
+  ],
+  "decks": [
+    "mooncake-fast25",
+    "cacheslide-fast26",
+    "batchllm-mlsys26"
+  ],
+  "expected": {
+    "likely_relevant": [],
+    "should_rank_low": [],
+    "case": "한국어 키워드 → kw 질의 경고, 막연한 프로필의 추천 품질 확인. queries.kw를 일부러 비워 둠"
+  },
+  "consent": {
+    "llm": true,
+    "judge": false,
+    "commit_labels": true,
+    "b2": false
+  }
+}

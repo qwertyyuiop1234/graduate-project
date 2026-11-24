@@ -1,0 +1,27 @@
+{
+  "profile_id": "m11",
+  "synthetic": true,
+  "note": "가상 연구자 목업 프로필. 실제 사람이 아니므로 동의 절차 대상 아님. 다른 사람의 실제 프로필은 eval/profiles/에 둔다.",
+  "persona": "의료 영상 컴퓨터 비전 연구자 (관련 발표 없음)",
+  "topic": "medical image segmentation",
+  "problem": "MRI 영상에서 종양 경계를 분할할 때 라벨이 적은 기관의 데이터로도 성능을 유지하는 방법",
+  "keywords": [
+    "medical imaging",
+    "segmentation",
+    "MRI",
+    "few-shot",
+    "domain adaptation"
+  ],
+  "decks": [],
+  "expected": {
+    "likely_relevant": [],
+    "should_rank_low": [],
+    "case": "관련 발표가 하나도 없는 경우 — 추천이 억지로 이유를 만들지 않는지 확인 (decks 비움)"
+  },
+  "consent": {
+    "llm": true,
+    "judge": false,
+    "commit_labels": true,
+    "b2": false
+  }
+}

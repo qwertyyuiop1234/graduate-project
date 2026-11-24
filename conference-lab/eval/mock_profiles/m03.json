@@ -1,0 +1,38 @@
+{
+  "profile_id": "m03",
+  "synthetic": true,
+  "note": "가상 연구자 목업 프로필. 실제 사람이 아니므로 동의 절차 대상 아님. 다른 사람의 실제 프로필은 eval/profiles/에 둔다.",
+  "persona": "멀티 에이전트 프레임워크 개발자 (석사과정)",
+  "topic": "multi-agent LLM orchestration latency",
+  "problem": "에이전트 여러 개가 순서대로 서로의 출력을 받아 쓰는 파이프라인에서 단계마다 prefill을 다시 해서 전체 지연이 커지는 문제",
+  "keywords": [
+    "multi-agent",
+    "agent pipeline",
+    "prefill overlap",
+    "agent memory",
+    "latency"
+  ],
+  "decks": [
+    "flashagents-mlsys26",
+    "sessionaware-neurips25",
+    "hippocampus-mlsys26"
+  ],
+  "expected": {
+    "likely_relevant": [
+      "flashagents-mlsys26",
+      "sessionaware-neurips25",
+      "hippocampus-mlsys26",
+      "lragent-icml26"
+    ],
+    "should_rank_low": [
+      "streamcache-atc24"
+    ],
+    "case": "정상"
+  },
+  "consent": {
+    "llm": true,
+    "judge": false,
+    "commit_labels": true,
+    "b2": false
+  }
+}
