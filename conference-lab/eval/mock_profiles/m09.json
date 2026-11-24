@@ -1,0 +1,35 @@
+{
+  "profile_id": "m09",
+  "synthetic": true,
+  "note": "가상 연구자 목업 프로필. 실제 사람이 아니므로 동의 절차 대상 아님. 다른 사람의 실제 프로필은 eval/profiles/에 둔다.",
+  "persona": "LLM 앱 개발자 (스타트업, API 비용 최적화)",
+  "topic": "reducing LLM API cost with prompt caching",
+  "problem": "비슷한 구조의 프롬프트가 반복되는 서비스에서 응답을 재사용하거나 공통 prefix를 묶어 처리해 API 비용을 줄이는 방법",
+  "keywords": [
+    "prompt caching",
+    "semantic cache",
+    "prefix sharing",
+    "batch inference",
+    "cost"
+  ],
+  "decks": [
+    "gencache-neurips25",
+    "spanqueries-mlsys26",
+    "batchllm-mlsys26"
+  ],
+  "expected": {
+    "likely_relevant": [
+      "gencache-neurips25",
+      "batchllm-mlsys26",
+      "spanqueries-mlsys26"
+    ],
+    "should_rank_low": [],
+    "case": "시스템보다 응용 쪽 관점"
+  },
+  "consent": {
+    "llm": true,
+    "judge": false,
+    "commit_labels": true,
+    "b2": false
+  }
+}

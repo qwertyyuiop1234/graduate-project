@@ -1,0 +1,34 @@
+{
+  "profile_id": "m02",
+  "synthetic": true,
+  "note": "가상 연구자 목업 프로필. 실제 사람이 아니므로 동의 절차 대상 아님. 다른 사람의 실제 프로필은 eval/profiles/에 둔다.",
+  "persona": "스토리지 시스템 박사과정",
+  "topic": "tiered storage for LLM inference state",
+  "problem": "GPU 메모리에 다 못 올리는 prefix KV cache를 DRAM·SSD에 나눠 둘 때 어떤 블록을 어느 계층에 둘지 정하는 정책",
+  "keywords": [
+    "tiered storage",
+    "SSD",
+    "prefix KV cache",
+    "cache eviction",
+    "storage hierarchy"
+  ],
+  "decks": [
+    "impress-fast25",
+    "mooncake-fast25",
+    "3lcache-fast25"
+  ],
+  "expected": {
+    "likely_relevant": [
+      "impress-fast25",
+      "mooncake-fast25"
+    ],
+    "should_rank_low": [],
+    "case": "함정 발표가 오히려 관련 있을 수 있음 (3L-Cache·StreamCache는 스토리지 캐시)"
+  },
+  "consent": {
+    "llm": true,
+    "judge": false,
+    "commit_labels": true,
+    "b2": false
+  }
+}
