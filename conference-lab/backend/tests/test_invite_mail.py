@@ -7,14 +7,15 @@ from fastapi.testclient import TestClient
 from conflab_api import app as api, invite_mail
 from conflab_db import open_db, seed, auth, conference
 
-BASE = "/api/admin/acl2026-fictional"
+BASE = "/api/admin/224479240295"
 
 
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     for key in list(invite_mail.os.environ):
-        if key.startswith("CONFLAB_SMTP_") or key in ("CONFLAB_PUBLIC_URL", "CONFLAB_MAIL_FROM"):
+        if key.startswith("CONFLAB_SMTP_") or key in ("CONFLAB_PUBLIC_URL", "CONFLAB_MAIL_FROM", invite_mail.SENDERS_ENV):
             monkeypatch.delenv(key)
+    monkeypatch.setattr(invite_mail, "_sent", {})  # 발송 횟수 제한은 테스트마다 새로
     path = tmp_path / "test.db"
     with open_db(path) as conn:
         seed.seed(conn)
@@ -31,6 +32,7 @@ def smtp(setup, monkeypatch):
     monkeypatch.setenv("CONFLAB_SMTP_USER", "sender@example.com")
     monkeypatch.setenv("CONFLAB_SMTP_PASSWORD", "secret-app-password")
     monkeypatch.setenv("CONFLAB_PUBLIC_URL", "https://conference.example.com")
+    monkeypatch.setenv(invite_mail.SENDERS_ENV, "someone@example.com, Organizer@Example.com")
 
     class FakeSMTP:
         def __init__(self, host, port, **kw): calls.append((host, port, kw))
@@ -67,7 +69,7 @@ def test_new_invitation_tls_content_and_password(setup, smtp):
     assert msg['To'] == 'invite@example.com' and 'ACL 2026' in str(msg['Subject'])
     body = msg.get_content()
     assert result['temp_password'] in body
-    assert 'https://conference.example.com/app/#/c/acl2026-fictional/' in body
+    assert 'https://conference.example.com/app/#/c/224479240295/' in body
     with open_db(path) as conn:
         assert auth.login(conn, 'invite@example.com', result['temp_password'])
     conn.close()
@@ -124,7 +126,7 @@ def test_resend_and_explicit_reissue(setup, smtp):
     with open_db(path) as conn:
         assert auth.login(conn, 'invite@example.com', r['temp_password'])
         assert not auth.verify_password(original['temp_password'], conn.execute('SELECT password_hash FROM user WHERE id=?',(uid,)).fetchone()['password_hash'])
-        other = conference.create_conference(conn, uid, slug='other', name='Other', start_date='2026-11-17', end_date='2026-11-17')
+        other = conference.create_conference(conn, uid, name='Other', start_date='2026-11-17', end_date='2026-11-17')
     conn.close()
     assert c.post(url, json={'reset_password': True}).status_code == 409
     assert c.post(url, json={}).json()['mail']['status'] == 'sent'
@@ -138,8 +140,8 @@ def test_permissions_and_foreign_member(setup, smtp):
     outsider.post('/api/login',json={'email':'attendee@example.com','password':seed.PASSWORD})
     assert outsider.post(BASE+f'/members/{uid}/invite',json={}).status_code == 403
     assert outsider.get(BASE+'/mail-status').status_code == 403
-    outsider.post('/api/conferences',json={'slug':'other','name':'Other','start_date':'2026-11-17','end_date':'2026-11-17'})
-    assert outsider.post(f'/api/admin/other/members/{uid}/invite',json={}).status_code == 404
+    other = outsider.post('/api/conferences',json={'name':'Other','start_date':'2026-11-17','end_date':'2026-11-17'}).json()['slug']
+    assert outsider.post(f'/api/admin/{other}/members/{uid}/invite',json={}).status_code == 404
     assert c.post(BASE+'/members/999999/invite',json={}).status_code == 404
     assert not smtp[1]
 
@@ -152,3 +154,137 @@ def test_ssl_and_configuration_errors(setup, smtp, monkeypatch):
     monkeypatch.setenv('CONFLAB_SMTP_PORT','bad')
     assert add(c,'bad@example.com',send_email=True).json()['mail']['status'] == 'not_configured'
     assert 'secret-app-password' not in c.get(BASE+'/mail-status').text
+
+
+def users(path):
+    with open_db(path) as conn:
+        n = conn.execute("SELECT COUNT(*) AS n FROM user").fetchone()['n']
+    conn.close()
+    return n
+
+
+def test_one_address_per_member(setup, smtp):
+    c, path = setup
+    before = users(path)
+    for bad in ("a@example.com, b@example.com", "a@example.com;b@example.com", "Name <a@example.com>",
+                "a b@example.com", "a@example", "a@@example.com", ".a@example.com"):
+        assert add(c, bad, send_email=True).status_code == 422, bad
+    r = c.post(BASE + '/members/csv', json={'send_email': True, 'text': 'email,name,role\n"a@example.com, b@example.com",A,attendee'})
+    assert r.status_code == 422 and '주소 하나만' in r.json()['detail']
+    assert users(path) == before and not smtp[1]  # 계정도 메일도 없음
+    assert add(c, "o'brien+conf@mail.example.co.kr", send_email=True).json()['mail']['status'] == 'sent'
+    assert [str(m['To']) for m in smtp[1]] == ["o'brien+conf@mail.example.co.kr"]
+
+
+def test_existing_account_with_old_style_email_can_still_join(setup, smtp):
+    c, path = setup
+    with open_db(path) as conn:
+        auth.register(conn, 'old@localhost', '예전 계정', 'old-password')
+    conn.close()
+    r = add(c, 'old@localhost', send_email=True)
+    assert r.status_code == 200 and r.json()['created'] is False
+    assert r.json()['mail']['status'] == 'failed' and not smtp[1]  # 주소 형식이 맞지 않으면 보내지는 않는다
+
+
+def test_stored_multi_address_account_is_not_mailed(setup, smtp):
+    c, path = setup
+    with open_db(path) as conn:  # 주소 검사가 생기기 전에 만든 계정
+        uid = auth.register(conn, 'a@example.com, b@example.com', '옛 계정', 'old-password')['id']
+        conf_id = conn.execute("SELECT id FROM conference WHERE slug = '224479240295'").fetchone()['id']
+        conn.execute("INSERT INTO conference_member(conference_id, user_id, role) VALUES (?, ?, 'attendee')", (conf_id, uid))
+        conn.commit()
+    conn.close()
+    r = c.post(BASE + f'/members/{uid}/invite', json={}).json()
+    assert r['mail']['status'] == 'failed' and not smtp[1]
+
+
+def test_only_listed_organizers_send(setup, smtp, monkeypatch):
+    c, _ = setup
+    monkeypatch.setenv(invite_mail.SENDERS_ENV, 'someone@example.com')
+    r = add(c, send_email=True).json()
+    assert r['mail']['status'] == 'not_allowed' and r['temp_password']  # 등록은 되고 비밀번호는 화면으로
+    state = c.get(BASE + '/mail-status').json()
+    assert state['configured'] is False and invite_mail.SENDERS_ENV in state['message']
+    monkeypatch.delenv(invite_mail.SENDERS_ENV)
+    assert add(c, 'two@example.com', send_email=True).json()['mail']['status'] == 'not_allowed'
+    # 로그인만 하면 누구나 학회를 만들어 주최자가 되지만, 운영자 Gmail로 메일을 보낼 수는 없다
+    monkeypatch.setenv(invite_mail.SENDERS_ENV, 'organizer@example.com')
+    att = TestClient(api.app)
+    att.post('/api/login', json={'email': 'attendee@example.com', 'password': seed.PASSWORD})
+    r = att.post('/api/conferences', json={'name': '내 학회', 'start_date': '2026-11-17', 'end_date': '2026-11-17'})
+    assert r.status_code == 200
+    mine = r.json()['slug']
+    r = att.post(f'/api/admin/{mine}/members', json={'email': 'victim@example.com', 'name': 'V', 'role': 'attendee',
+                                                  'send_email': True}).json()
+    assert r['mail']['status'] == 'not_allowed'
+    r = att.post(f'/api/admin/{mine}/members/csv', json={'send_email': True, 'text': 'victim2@example.com,V2'}).json()
+    assert [x['mail']['status'] for x in r] == ['not_allowed']
+    assert att.get(f'/api/admin/{mine}/mail-status').json()['configured'] is False
+    assert not smtp[1]
+
+
+def test_invited_accounts_never_send_even_if_listed(setup, smtp, monkeypatch):
+    c, path = setup
+    att = TestClient(api.app)
+    att.post('/api/login', json={'email': 'attendee@example.com', 'password': seed.PASSWORD})
+    mine = att.post('/api/conferences', json={'name': '내 학회', 'start_date': '2026-11-17',
+                                              'end_date': '2026-11-17'}).json()['slug']
+    monkeypatch.setenv(invite_mail.SENDERS_ENV, 'organizer@example.com, ops@example.org')
+    before = users(path)
+    # 허용된 주소로 계정을 만들면 그 비밀번호를 초대한 사람이 받는다 → 막는다 (한 명이든 CSV든)
+    r = att.post(f'/api/admin/{mine}/members', json={'email': 'OPS@example.org', 'name': 'O', 'role': 'attendee'})
+    assert r.status_code == 409 and 'temp_password' not in r.text
+    r = att.post(f'/api/admin/{mine}/members/csv', json={'text': 'a@example.com,A\nops@example.org,O'})
+    assert r.status_code == 409 and users(path) == before
+    # 허용 목록에 들기 전에 초대로 만들어진 계정: 비밀번호를 아는 사람이 있으므로 보내지 못한다
+    monkeypatch.setenv(invite_mail.SENDERS_ENV, 'organizer@example.com')
+    made = add(c, 'later@example.org').json()
+    monkeypatch.setenv(invite_mail.SENDERS_ENV, 'organizer@example.com, later@example.org')
+    later = TestClient(api.app)
+    assert later.post('/api/login', json={'email': 'later@example.org', 'password': made['temp_password']}).status_code == 200
+    lc = later.post('/api/conferences', json={'name': 'L', 'start_date': '2026-11-17',
+                                              'end_date': '2026-11-17'}).json()['slug']
+    assert later.get(f'/api/admin/{lc}/mail-status').json()['configured'] is False
+    r = later.post(f'/api/admin/{lc}/members', json={'email': 'x@example.com', 'name': 'X', 'role': 'attendee',
+                                                          'send_email': True}).json()
+    assert r['mail']['status'] == 'not_allowed' and not smtp[1]
+
+
+def test_send_limits(setup, smtp, monkeypatch):
+    c, _ = setup
+    uid = add(c, send_email=True).json()['user']['id']
+    url = BASE + f'/members/{uid}/invite'
+    assert [c.post(url, json={}).json()['mail']['status'] for _ in range(3)] == ['sent', 'sent', 'limited']
+    assert len(smtp[1]) == invite_mail.RECIPIENT_HOURLY_LIMIT
+    monkeypatch.setattr(invite_mail, 'SENDER_DAILY_LIMIT', 5)
+    r = c.post(BASE + '/members/csv', json={'send_email': True,
+                                            'text': 'email,name,role\nb@example.com,B,attendee\nc@example.com,C,attendee\nd@example.com,D,attendee'})
+    assert [x['mail']['status'] for x in r.json()] == ['sent', 'sent', 'limited']
+    assert len(smtp[1]) == 5
+    monkeypatch.setattr(invite_mail, 'SENDER_DAILY_LIMIT', 100)
+    monkeypatch.setattr(invite_mail, 'SMTP_DAILY_LIMIT', 6)  # Gmail 계정 전체 상한
+    statuses = [add(c, f'z{i}@example.com', send_email=True).json()['mail'] for i in range(2)]
+    assert [m['status'] for m in statuses] == ['sent', 'limited'] and '오늘' in statuses[1]['message']
+
+
+def test_failed_send_gives_its_slot_back(setup, smtp, monkeypatch):
+    c, _ = setup
+    login = smtp[2].login
+    def fail(self, *args): raise smtplib.SMTPAuthenticationError(535, b'bad')
+    monkeypatch.setattr(smtp[2], 'login', fail)
+    uid = add(c, send_email=True).json()['user']['id']
+    url = BASE + f'/members/{uid}/invite'
+    assert [c.post(url, json={}).json()['mail']['status'] for _ in range(4)] == ['failed'] * 4
+    monkeypatch.setattr(smtp[2], 'login', login)  # 앱 비밀번호를 고친 뒤
+    assert c.post(url, json={}).json()['mail']['status'] == 'sent'
+
+
+def test_limit_window_moves_on(setup, smtp, monkeypatch):
+    c, _ = setup
+    now = [1000.0]
+    monkeypatch.setattr(invite_mail.time, 'monotonic', lambda: now[0])
+    uid = add(c, send_email=True).json()['user']['id']
+    url = BASE + f'/members/{uid}/invite'
+    assert [c.post(url, json={}).json()['mail']['status'] for _ in range(3)] == ['sent', 'sent', 'limited']
+    now[0] += 3600
+    assert c.post(url, json={}).json()['mail']['status'] == 'sent'

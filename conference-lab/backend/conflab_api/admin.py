@@ -11,12 +11,11 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
 
 from conflab_db import auth, conference, members
-from conflab_db.errors import NotFound
+from conflab_db.errors import Conflict, NotFound
 from . import invite_mail
 
 
 class ConferenceIn(BaseModel):
-    slug: str
     name: str
     start_date: str
     end_date: str
@@ -99,8 +98,20 @@ def build_router(db: Callable, current_user: Callable) -> APIRouter:
 
     def organizer_conf(slug: str, conn: sqlite3.Connection, user_id: int) -> dict:
         conf = conference.get_conference_by_slug(conn, slug)
+        # 멤버가 아니면 학회가 있는지도 알리지 않는다 (없는 주소와 같은 404). 멤버인데 주최자가 아니면 403
+        if not auth.roles_of(conn, user_id, conf["id"]):
+            raise NotFound("conference")
         auth.require_role(conn, user_id, conf["id"], "organizer")
         return conf
+
+    def sender_of(conn: sqlite3.Connection, user_id: int) -> dict:
+        return {"email": auth.get_user(conn, user_id)["email"], "invited": members.is_invited_account(conn, user_id)}
+
+    def refuse_sender_accounts(created_emails: list[str]) -> None:
+        # 운영자 발송 계정을 초대로 만들면 초대한 사람이 그 비밀번호를 안다 (호출한 쪽의 with conn이 되돌린다)
+        taken = sorted(set(e.lower() for e in created_emails) & invite_mail.allowed_senders())
+        if taken:
+            raise Conflict(f"운영자 메일 발송 계정은 초대로 만들 수 없어요: {', '.join(taken)}")
 
     def owned(conn: sqlite3.Connection, conf: dict, kind: str, row_id: int) -> None:
         if conference.conference_id_of(conn, kind, row_id) != conf["id"]:
@@ -121,7 +132,14 @@ def build_router(db: Callable, current_user: Callable) -> APIRouter:
     @router.post("/api/conferences/join")
     def join(body: JoinIn, user_id: int = Depends(current_user), conn: sqlite3.Connection = Depends(db)) -> dict:
         with conn:
-            conf = members.join_by_code(conn, user_id, body.code)
+            members.check_join_attempts(conn, user_id)
+        try:
+            with conn:
+                conf = members.join_by_code(conn, user_id, body.code)
+        except NotFound:
+            with conn:
+                members.record_failed_join(conn, user_id)
+            raise
         return {"slug": conf["slug"], "name": conf["name"]}
 
     # ------------------------------------------------------------ conference info and join code
@@ -164,8 +182,9 @@ def build_router(db: Callable, current_user: Callable) -> APIRouter:
         conf = organizer_conf(slug, conn, user_id)
         with conn:
             result = members.add_member(conn, user_id, conf["id"], **body.model_dump(exclude={"send_email"}))
+            refuse_sender_accounts([result["user"]["email"]] if result["created"] else [])
         response.headers["Cache-Control"] = "no-store"
-        return invite_mail.deliver(conf, result, body.send_email)
+        return invite_mail.deliver(conf, result, body.send_email, sender_of(conn, user_id))
 
     @router.post("/api/admin/{slug}/members/csv")
     def member_csv(slug: str, body: CsvIn, response: Response, user_id: int = Depends(current_user),
@@ -173,13 +192,15 @@ def build_router(db: Callable, current_user: Callable) -> APIRouter:
         conf = organizer_conf(slug, conn, user_id)
         with conn:  # 한 행이라도 실패하면 전부 되돌린다
             results = members.import_csv(conn, user_id, conf["id"], body.text)
+            refuse_sender_accounts([row["email"] for row in results if row["created"]])
         response.headers["Cache-Control"] = "no-store"
-        return [invite_mail.deliver(conf, row, body.send_email) for row in results]
+        sender = sender_of(conn, user_id)
+        return [invite_mail.deliver(conf, row, body.send_email, sender) for row in results]
 
     @router.get("/api/admin/{slug}/mail-status")
     def mail_status(slug: str, user_id: int = Depends(current_user), conn: sqlite3.Connection = Depends(db)) -> dict:
         organizer_conf(slug, conn, user_id)
-        return invite_mail.status()
+        return invite_mail.status(sender_of(conn, user_id))
 
     @router.post("/api/admin/{slug}/members/{member_id}/invite")
     def member_invite(slug: str, member_id: int, body: InviteIn, response: Response,
@@ -188,7 +209,7 @@ def build_router(db: Callable, current_user: Callable) -> APIRouter:
         with conn:
             result = members.prepare_invitation(conn, user_id, conf["id"], member_id, body.reset_password)
         response.headers["Cache-Control"] = "no-store"
-        return invite_mail.deliver(conf, result, True)
+        return invite_mail.deliver(conf, result, True, sender_of(conn, user_id))
 
     @router.put("/api/admin/{slug}/members/{member_id}")
     def member_role(slug: str, member_id: int, body: RoleIn, user_id: int = Depends(current_user),

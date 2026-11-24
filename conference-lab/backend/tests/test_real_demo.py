@@ -10,7 +10,7 @@ from conflab_api import real_demo
 from conflab_db import demo, open_db, seed
 from conflab_db.errors import ValidationError
 
-SLUG = "acl2026-fictional"
+SLUG = "224479240295"
 LABEL = "실제 공개 발표자료 · 실제 파이프라인 결과"
 
 
@@ -313,6 +313,35 @@ def test_expansion_requires_original_and_keeps_existing_material_and_notes(seede
     added = c.get(f"/api/talks/{added_id}").json()
     assert real_demo.main(expand) == 0
     assert c.get(f"/api/talks/{added_id}").json() == added
+
+
+def test_base_only_fills_101_102_from_the_first_20_packs(seeded, tmp_path):
+    path, pack_path, root = seeded
+    (tmp_path / "base").mkdir()
+    base = write_program(tmp_path / "base", root, skip=real_demo.program_decks(expansion_only=True))
+    assert real_demo.main([str(path), str(pack_path)]) == 0  # 예전 방식(105호 1건)을 먼저 넣어 둔 DB
+    assert real_demo.main([str(path), "--program", str(base)]) == 2  # 전체 프로그램은 40개가 다 있어야 함
+    assert real_demo.main([str(path), "--program", str(base), "--base-only"]) == 0
+    assert real_demo.main([str(path), "--program", str(base), "--base-only"]) == 0  # 다시 해도 같다
+    c = client()
+    rooms = all_talks(c)
+    assert list(rooms) == ["101", "102", "103", "104"]  # 105호 단독 세션은 정리됨
+    assert [x["title"] for _, x in rooms["102"][-5:]] == [f"Real {d}" for d in real_demo.PROGRAM[3][4]]
+    assert all(x["demo_label"] == LABEL for code in ("101", "102") for _, x in rooms[code])
+    fictional = [x for code in ("103", "104") for _, x in rooms[code]]
+    assert len(fictional) == 20 and not any(x["demo_label"] for x in fictional)
+    # 시드의 화면 예시가 104호에 남는다 (자료 없음 · AI 처리 비허용)
+    assert any(x["no_material"] for x in fictional) and any(x["ai_reason"] == "ai_not_allowed" for x in fictional)
+    for bad in (["--base-only"], ["--program", str(base), "--base-only", "--expansion-only"]):
+        with pytest.raises(SystemExit):
+            real_demo.main([str(path), *bad])
+    # 나머지 20개를 받으면 그대로 103–105호를 넓힐 수 있다
+    (tmp_path / "full").mkdir()
+    full = write_program(tmp_path / "full", root)
+    assert real_demo.main([str(path), "--program", str(full), "--expansion-only"]) == 0
+    rooms = all_talks(c)
+    assert list(rooms) == ["101", "102", "103", "104", "105"]
+    assert all(x["demo_label"] for talks in rooms.values() for _, x in talks)
 
 
 def test_program_needs_every_pack(seeded, tmp_path):

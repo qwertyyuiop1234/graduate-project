@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory(prefix="conflab-invite-e2e-") as folder:
             page = browser.new_page(viewport={"width": 390, "height": 844})
             errors = []
             page.on("pageerror", lambda err: errors.append(str(err)))
-            page.goto(BASE + "/app/#/c/acl2026-fictional/admin/members")
+            page.goto(BASE + "/app/#/c/224479240295/admin/members")
             page.fill("#email", "organizer@example.com")
             page.fill("#password", "seed-password")
             page.click("button[type=submit]")

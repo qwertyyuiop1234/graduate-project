@@ -23,32 +23,32 @@ GEN_MODES = ("a", "b")
 def _normalize(item: dict, talk_slides: dict[int, int]) -> tuple[dict, list[tuple[int, str | None]]]:
     kind = item.get("kind")
     if kind not in KINDS:
-        raise ValidationError(f"kind must be one of {KINDS}: {kind!r}")
+        raise ValidationError("분석 항목 유형을 확인해 주세요.")
     text = (item.get("text") or "").strip()
     if not text:
-        raise ValidationError("item text is required")
+        raise ValidationError("분석 항목 내용을 입력해 주세요.")
     status = item.get("evidence_status", "unverified")
     if status not in EVIDENCE_STATUS:
-        raise ValidationError(f"evidence_status must be one of {EVIDENCE_STATUS}: {status!r}")
+        raise ValidationError("근거 검증 상태를 확인해 주세요.")
     if kind == "fact":
         evidence = item.get("evidence") or []
         if not evidence:
-            raise ValidationError("a fact needs at least one evidence slide")
+            raise ValidationError("사실 항목에는 근거 슬라이드가 하나 이상 필요합니다.")
         pairs = []
         for ev in evidence:
             quote = (ev.get("quote") or "").strip()
             if not quote:
-                raise ValidationError("fact evidence needs a quote")
+                raise ValidationError("사실의 근거에는 인용 문장이 필요합니다.")
             pairs.append((ev.get("slide_id"), quote))
     else:
         pairs = [(sid, None) for sid in item.get("slide_ids", [])]
     for slide_id, _ in pairs:
         if slide_id not in talk_slides:
-            raise ValidationError(f"slide {slide_id} is not part of this talk")
+            raise ValidationError("이 발표에 속한 슬라이드만 근거로 사용할 수 있습니다.")
         if talk_slides[slide_id]:
-            raise ValidationError(f"slide {slide_id} failed extraction and cannot be evidence")
+            raise ValidationError("텍스트 추출에 실패한 슬라이드는 근거로 사용할 수 없습니다.")
     if len(set(pairs)) != len(pairs):
-        raise ValidationError("duplicate evidence in one item")
+        raise ValidationError("한 항목에 같은 근거를 중복해서 넣을 수 없습니다.")
     note = (item.get("check_note") or "").strip()[:200] or None
     return {"kind": kind, "text": text, "evidence_status": status, "check_note": note}, pairs
 
@@ -59,7 +59,7 @@ def save_analysis(conn: sqlite3.Connection, user_id: int, talk_id: int, *, gen_m
     """profile: the research profile the result was generated from (live results). None for prepared ones."""
     get_talk(conn, talk_id)
     if gen_mode not in GEN_MODES:
-        raise ValidationError(f"gen_mode must be one of {GEN_MODES}: {gen_mode!r}")
+        raise ValidationError("지원하지 않는 분석 생성 방식입니다.")
     talk_slides = {
         r["id"]: r["extraction_failed"]
         for r in _q.many(conn, "SELECT sl.id, sl.extraction_failed FROM slide sl"
@@ -87,7 +87,7 @@ def save_analysis(conn: sqlite3.Connection, user_id: int, talk_id: int, *, gen_m
 def get_analysis(conn: sqlite3.Connection, actor_id: int, analysis_id: int) -> dict:
     a = _q.get(conn, "SELECT * FROM analysis WHERE id = ?", (analysis_id,), "analysis")
     if a["user_id"] != actor_id:
-        raise PermissionDenied("analysis results are visible only to their owner")
+        raise PermissionDenied("분석 결과는 본인만 볼 수 있습니다.")
     a["profile"] = None if a.get("profile") is None else json.loads(a["profile"])
     items = _q.many(conn, "SELECT * FROM analysis_item WHERE analysis_id = ? ORDER BY position", (analysis_id,))
     a["items"] = _with_evidence(conn, items)
@@ -102,18 +102,18 @@ def _item_owner(conn: sqlite3.Connection, item_id: int) -> int:
 def mark_saved_to_note(conn: sqlite3.Connection, actor_id: int, item_id: int) -> None:
     """Record that the user chose to keep this item after checking its evidence."""
     if _item_owner(conn, item_id) != actor_id:
-        raise PermissionDenied("only the owner can save analysis items")
+        raise PermissionDenied("분석 항목은 본인만 저장할 수 있습니다.")
     _q.run(conn, "UPDATE analysis_item SET saved_to_note = 1 WHERE id = ?", (item_id,))
 
 
 def add_feedback(conn: sqlite3.Connection, user_id: int, label: str, *, analysis_item_id: int | None = None,
                  recommended_talk_id: int | None = None) -> int:
     if label not in LABELS:
-        raise ValidationError(f"label must be one of {LABELS}: {label!r}")
+        raise ValidationError("피드백 유형을 확인해 주세요.")
     if (analysis_item_id is None) == (recommended_talk_id is None):
-        raise ValidationError("give exactly one of analysis_item_id or recommended_talk_id")
+        raise ValidationError("피드백을 남길 분석 항목 또는 추천 발표 중 하나만 선택해 주세요.")
     if analysis_item_id is not None and _item_owner(conn, analysis_item_id) != user_id:
-        raise PermissionDenied("feedback on an analysis item is limited to its owner")
+        raise PermissionDenied("분석 항목의 피드백은 본인만 남길 수 있습니다.")
     if recommended_talk_id is not None:
         get_talk(conn, recommended_talk_id)
     return _q.insert(
@@ -124,7 +124,7 @@ def add_feedback(conn: sqlite3.Connection, user_id: int, label: str, *, analysis
 def unmark_saved_to_note(conn: sqlite3.Connection, actor_id: int, item_id: int) -> None:
     """Undo mark_saved_to_note (the user removed the item from their notes)."""
     if _item_owner(conn, item_id) != actor_id:
-        raise PermissionDenied("only the owner can change saved analysis items")
+        raise PermissionDenied("저장한 분석 항목은 본인만 변경할 수 있습니다.")
     _q.run(conn, "UPDATE analysis_item SET saved_to_note = 0 WHERE id = ?", (item_id,))
 
 

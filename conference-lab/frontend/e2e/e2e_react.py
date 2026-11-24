@@ -17,7 +17,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("CONFLAB_BASE", "http://127.0.0.1:8765")
 APP = BASE + "/app/"
-SLUG = "acl2026-fictional"
+SLUG = "224479240295"
 C = f"{APP}#/c/{SLUG}"
 DEMO = "now=2026-10-15T10:52"  # 학회 첫날 10:52 (시연 시계)
 SHOTS = sys.argv[1]

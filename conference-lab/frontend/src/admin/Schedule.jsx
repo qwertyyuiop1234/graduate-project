@@ -66,6 +66,15 @@ function Editor({ slug, edit, days, speakers, onClose, onSaved }) {
 
   const submit = async (e) => {
     e.preventDefault();
+    if (kind !== "room" && f.start && f.end && f.end <= f.start) {
+      setError(`종료 시간(${f.end})은 시작 시간(${f.start})보다 늦어야 합니다. 종료 시간을 확인해 주세요.`);
+      return;
+    }
+    if (kind === "talk" && f.start && f.end &&
+        (f.start < hhmm(parent.starts_at) || f.end > hhmm(parent.ends_at))) {
+      setError(`발표 시간은 세션 시간(${hhmm(parent.starts_at)}–${hhmm(parent.ends_at)}) 안에 있어야 합니다. 시작 시간과 종료 시간을 확인해 주세요.`);
+      return;
+    }
     try {
       const body = payload(kind, f, row ? (kind === "talk" ? parent : null) : parent);
       if (row) {
@@ -83,8 +92,8 @@ function Editor({ slug, edit, days, speakers, onClose, onSaved }) {
   const timeFields = (withDay) => (
     <div className={withDay ? "adm-grid3" : "adm-grid2"}>
       {withDay && <Selector label="날짜" options={days.map((d) => ({ value: d, label: d }))} value={f.day} onChange={set("day")} width="100%" />}
-      <TimeInput label="시작" isRequired value={f.start || undefined} onChange={set("start")} width="100%" />
-      <TimeInput label="끝" isRequired value={f.end || undefined} onChange={set("end")} width="100%" />
+      <TimeInput hourFormat="24h" label="시작" isRequired value={f.start || undefined} onChange={set("start")} width="100%" />
+      <TimeInput hourFormat="24h" label="끝" isRequired value={f.end || undefined} onChange={set("end")} width="100%" />
     </div>
   );
   const speakerOptions = [{ value: "", label: "(연결 안 함)" }, ...speakers.map((m) => ({ value: String(m.id), label: `${m.name} · ${m.email}` }))];

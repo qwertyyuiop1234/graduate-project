@@ -1,0 +1,19 @@
+/* 내 발표 (MyTalks.jsx). 클래스 접두사 mt-. 색·크기는 테마 토큰만 쓴다 (--v4-*) */
+.mt-page h1, .mt-page h2, .mt-page p { margin: 0; }
+.mt-lead { margin-top: 4px; }
+.mt-list { display: flex; flex-direction: column; gap: 16px; max-width: 880px; }
+.mt-empty { font-size: 15px; line-height: 22px; color: var(--v4-ink-2); }
+.mt-card { display: flex; flex-direction: column; gap: 14px; padding: 16px; min-width: 0; background: var(--v4-surface);
+  border: 1px solid var(--v4-line); border-radius: var(--v4-r-card); }
+.mt-card-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mt-card-head a { color: var(--v4-ink); text-decoration: none; overflow-wrap: anywhere; }
+.mt-mats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mt-mat { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--v4-line); border-radius: 8px; background: var(--v4-bg); }
+.mt-mat-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.mt-mat-set { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 20px; }
+.mt-up { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 1px solid var(--v4-line); }
+.mt-up-act { display: flex; justify-content: flex-end; }
+
+@media (hover: hover) {
+  .mt-card-head a:hover { text-decoration: underline; text-underline-offset: 3px; }
+}

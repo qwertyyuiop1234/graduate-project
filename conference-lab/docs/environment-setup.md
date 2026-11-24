@@ -22,6 +22,7 @@ chmod 600 .env
 | `CONFLAB_SMTP_PASSWORD` | Gmail 앱 비밀번호. 일반 로그인 비밀번호가 아님 |
 | `CONFLAB_SMTP_HOST`, `CONFLAB_SMTP_PORT` | Gmail 기본값 `smtp.gmail.com`, `587` |
 | `CONFLAB_MAIL_FROM` | 선택: 발신 주소. 비워두면 SMTP 사용자 주소 |
+| `CONFLAB_MAIL_SENDERS` | 초대 메일을 보낼 수 있는 주최자 로그인 이메일(쉼표 구분). 비워두면 아무도 보내지 못함. 초대로 만든 계정은 제외 |
 | `CONFLAB_PUBLIC_URL` | `/app/` 이전 접속 주소. 현재 `http://localhost:8000` |
 | `CONFLAB_DB` | API와 AI 작업자가 공유하는 SQLite 파일 |
 | `CONFLAB_DATA` | 추출·검색·AI 산출물 폴더 |

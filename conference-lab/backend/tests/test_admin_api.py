@@ -1,11 +1,13 @@
 """Organizer admin API against a freshly seeded fictional conference."""
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
 from conflab_api import app as api
 from conflab_db import open_db, seed
 
-SLUG = "acl2026-fictional"
+SLUG = "224479240295"
 BASE = f"/api/admin/{SLUG}"
 
 
@@ -48,16 +50,18 @@ def test_writes_refused_for_attendee(seeded):
 def test_my_conferences_create_and_switch(seeded):
     c = client("attendee@example.com")
     assert [(x["slug"], x["roles"]) for x in c.get("/api/conferences").json()] == [(SLUG, ["attendee"])]
+    # 주소는 서버가 12자리 숫자로 발급한다. 화면이 보낸 slug는 무시한다
     r = c.post("/api/conferences", json={"slug": "lab-seminar", "name": "연구실 세미나", "start_date": "2026-12-01",
                                          "end_date": "2026-12-02", "venue": "공학관"})
     assert r.status_code == 200
-    assert {x["slug"]: x["roles"] for x in c.get("/api/conferences").json()}["lab-seminar"] == ["organizer"]
-    assert c.get("/api/admin/lab-seminar").status_code == 200
-    assert c.get(f"/api/conferences/lab-seminar").json()["timetable"]["rooms"] == []
-    assert c.post("/api/conferences", json={"slug": "lab-seminar", "name": "x", "start_date": "2026-12-01",
-                                            "end_date": "2026-12-01"}).status_code == 409
-    assert c.post("/api/conferences", json={"slug": "Bad", "name": "x", "start_date": "2026-12-01",
-                                            "end_date": "2026-12-01"}).status_code == 422
+    new = r.json()["slug"]
+    assert re.fullmatch(r"[1-9][0-9]{11}", new)
+    assert {x["slug"]: x["roles"] for x in c.get("/api/conferences").json()}[new] == ["organizer"]
+    assert c.get(f"/api/admin/{new}").status_code == 200
+    assert c.get(f"/api/conferences/{new}").json()["timetable"]["rooms"] == []
+    assert c.get("/api/conferences/lab-seminar").status_code == 404
+    other = c.post("/api/conferences", json={"name": "x", "start_date": "2026-12-01", "end_date": "2026-12-01"}).json()["slug"]
+    assert other != new
     # 다른 학회 주최자는 이 학회를 관리할 수 없다
     assert c.get(BASE).status_code == 403
 
@@ -94,11 +98,11 @@ def test_join_code(seeded):
     code = c.post(f"{BASE}/join-code").json()["join_code"]
     assert c.get(BASE).json()["join_code"] == code
     outsider = client("attendee@example.com")
-    outsider.post("/api/conferences", json={"slug": "other", "name": "다른 학회", "start_date": "2026-12-01",
-                                            "end_date": "2026-12-01"})
-    other_code = outsider.post("/api/admin/other/join-code").json()["join_code"]
+    other = outsider.post("/api/conferences", json={"name": "다른 학회", "start_date": "2026-12-01",
+                                                    "end_date": "2026-12-01"}).json()["slug"]
+    other_code = outsider.post(f"/api/admin/{other}/join-code").json()["join_code"]
     host = client("host@example.com")
-    assert host.post("/api/conferences/join", json={"code": other_code}).json()["slug"] == "other"
+    assert host.post("/api/conferences/join", json={"code": other_code}).json()["slug"] == other
     assert host.post("/api/conferences/join", json={"code": "WRONG123"}).status_code == 404
     assert c.delete(f"{BASE}/join-code").json()["join_code"] is None
     assert host.post("/api/conferences/join", json={"code": code}).status_code == 404
@@ -138,9 +142,28 @@ def test_schedule_crud_and_delete_preview(seeded):
 
 def test_ids_from_another_conference_are_404(seeded):
     att = client("attendee@example.com")
-    att.post("/api/conferences", json={"slug": "mine", "name": "내 학회", "start_date": "2026-10-15",
-                                       "end_date": "2026-10-16"})
+    mine = att.post("/api/conferences", json={"name": "내 학회", "start_date": "2026-10-15",
+                                              "end_date": "2026-10-16"}).json()["slug"]
     acl_talk = seeded["talks"]["101-a1"]
-    assert att.put(f"/api/admin/mine/talks/{acl_talk}", json={"title": "탈취"}).status_code == 404
-    assert att.delete(f"/api/admin/mine/talks/{acl_talk}").status_code == 404
-    assert att.get(f"/api/admin/mine/talks/{acl_talk}/delete-preview").status_code == 404
+    assert att.put(f"/api/admin/{mine}/talks/{acl_talk}", json={"title": "탈취"}).status_code == 404
+    assert att.delete(f"/api/admin/{mine}/talks/{acl_talk}").status_code == 404
+    assert att.get(f"/api/admin/{mine}/talks/{acl_talk}/delete-preview").status_code == 404
+
+
+def test_outsider_sees_404_not_403(seeded):
+    """멤버가 아니면 학회·관리 화면·발표가 있는지도 알리지 않는다 (없는 주소와 같은 404)."""
+    c = client("attendee@example.com")
+    other = c.post("/api/conferences", json={"name": "다른 학회", "start_date": "2026-12-01", "end_date": "2026-12-01"}).json()["slug"]
+    org = client()
+    assert org.get(f"/api/conferences/{other}").status_code == 404
+    assert org.get(f"/api/admin/{other}").status_code == 404
+    assert org.get(f"/api/admin/{other}/members").status_code == 404
+
+
+def test_join_code_attempts_are_limited(seeded):
+    c = client("attendee@example.com")
+    for _ in range(10):
+        assert c.post("/api/conferences/join", json={"code": "ZZZZZZZZ"}).status_code == 404
+    assert c.post("/api/conferences/join", json={"code": "ZZZZZZZZ"}).status_code == 429
+    # 다른 사용자는 영향 없음
+    assert client().post("/api/conferences/join", json={"code": "ZZZZZZZZ"}).status_code == 404

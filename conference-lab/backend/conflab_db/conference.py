@@ -1,5 +1,6 @@
 """Conference structure: conference → room → session → talk, plus common events and timetables."""
 import re
+import secrets
 import sqlite3
 from datetime import date, datetime
 
@@ -11,7 +12,9 @@ CONFERENCE_FIELDS = ("name", "start_date", "end_date", "venue", "address")
 ROOM_FIELDS = ("code", "name", "floor", "track", "location_note")
 SESSION_FIELDS = ("name", "starts_at", "ends_at")
 EVENT_FIELDS = ("name", "starts_at", "ends_at", "place")
-SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
+SLUG_RE = re.compile(r"^[1-9][0-9]{11}$")  # 학회 주소: 서버가 발급하는 12자리 숫자 (#/c/<slug>/)
+DEMO_SLUG = "224479240295"  # 가상 학회(seed) 주소. 시연 링크·테스트가 같은 주소를 쓰도록 고정
+SLUG_RETRY = 20
 _TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")
 
 
@@ -19,32 +22,32 @@ def _check_dates(start_date: str, end_date: str) -> None:
     try:
         start, end = date.fromisoformat(start_date), date.fromisoformat(end_date)
     except (TypeError, ValueError):
-        raise ValidationError("dates must be YYYY-MM-DD") from None
+        raise ValidationError("날짜는 YYYY-MM-DD 형식으로 입력") from None
     if len(start_date) != 10 or len(end_date) != 10:
-        raise ValidationError("dates must be YYYY-MM-DD")
+        raise ValidationError("날짜는 YYYY-MM-DD 형식으로 입력")
     if start > end:
-        raise ValidationError("start_date must be on or before end_date")
+        raise ValidationError("종료일이 시작일보다 빠름")
 
 
 def _check_period(conf: dict, starts_at: str, ends_at: str) -> None:
     """Times are 'YYYY-MM-DDTHH:MM', start < end, and both days fall inside the conference."""
     for ts in (starts_at, ends_at):
         if not isinstance(ts, str) or not _TS_RE.match(ts):
-            raise ValidationError("times must be YYYY-MM-DDTHH:MM")
+            raise ValidationError("시각 형식이 맞지 않음 (YYYY-MM-DDTHH:MM)")
         try:
             datetime.fromisoformat(ts)
         except ValueError:
-            raise ValidationError(f"invalid time {ts}") from None
+            raise ValidationError(f"없는 시각: {ts}") from None
     if starts_at >= ends_at:
-        raise ValidationError("start must be before end")
+        raise ValidationError("끝 시각이 시작 시각보다 늦어야 함")
     if not (conf["start_date"] <= starts_at[:10] and ends_at[:10] <= conf["end_date"]):
-        raise ValidationError(f"times must be within the conference {conf['start_date']}–{conf['end_date']}")
+        raise ValidationError(f"학회 기간({conf['start_date']}–{conf['end_date']}) 안의 시각이어야 함")
 
 
 def _only(fields: dict, allowed: tuple[str, ...], what: str) -> None:
     unknown = set(fields) - set(allowed)
     if unknown:
-        raise ValidationError(f"unknown {what} fields: {sorted(unknown)}")
+        raise ValidationError("수정할 수 없는 항목이 포함되어 있습니다.")
 
 
 def _set(conn: sqlite3.Connection, table: str, row_id: int, fields: dict) -> None:
@@ -53,14 +56,25 @@ def _set(conn: sqlite3.Connection, table: str, row_id: int, fields: dict) -> Non
         _q.run(conn, f"UPDATE {table} SET {assignments} WHERE id = ?", (*fields.values(), row_id))
 
 
-def create_conference(conn: sqlite3.Connection, actor_id: int, *, slug: str, name: str, start_date: str,
+def new_slug(conn: sqlite3.Connection) -> str:
+    """Random 12-digit conference address that no conference uses yet."""
+    for _ in range(SLUG_RETRY):
+        slug = str(10**11 + secrets.randbelow(9 * 10**11))
+        if _q.one(conn, "SELECT 1 AS taken FROM conference WHERE slug = ?", (slug,)) is None:
+            return slug
+    raise RuntimeError("could not find a free conference address")
+
+
+def create_conference(conn: sqlite3.Connection, actor_id: int, *, name: str, start_date: str,
                       end_date: str, venue: str | None = None, address: str | None = None,
-                      timezone: str = "Asia/Seoul", is_fictional: bool = False) -> dict:
+                      timezone: str = "Asia/Seoul", is_fictional: bool = False, slug: str | None = None) -> dict:
+    """slug is normally issued here; only the seed passes its fixed DEMO_SLUG."""
     auth.get_user(conn, actor_id)
-    if not SLUG_RE.match(slug or ""):
-        raise ValidationError("slug must be 2–40 lowercase letters, digits, or hyphens")
+    slug = slug or new_slug(conn)
+    if not SLUG_RE.match(slug):
+        raise ValidationError("학회 주소는 12자리 숫자")
     if not (name or "").strip():
-        raise ValidationError("name is required")
+        raise ValidationError("이름을 입력")
     _check_dates(start_date, end_date)
     conference_id = _q.insert(
         conn,
@@ -85,7 +99,7 @@ def add_room(conn: sqlite3.Connection, actor_id: int, conference_id: int, *, cod
     get_conference(conn, conference_id)
     auth.require_role(conn, actor_id, conference_id, "organizer")
     if not (code or "").strip():
-        raise ValidationError("room code is required")
+        raise ValidationError("호실 코드를 입력")
     room_id = _q.insert(
         conn, "INSERT INTO room(conference_id, code, name, floor, track, location_note) VALUES (?, ?, ?, ?, ?, ?)",
         (conference_id, code, name, floor, track, location_note))
@@ -130,10 +144,17 @@ def add_common_event(conn: sqlite3.Connection, actor_id: int, conference_id: int
     return _q.get(conn, "SELECT * FROM common_event WHERE id = ?", (event_id,), "common_event")
 
 
+def _hm(ts: str) -> str:
+    return ts[11:16]
+
+
 def _check_inside(session: dict, starts_at: str, ends_at: str) -> None:
+    if ends_at <= starts_at:
+        raise ValidationError(
+            f"종료 시간({_hm(ends_at)})은 시작 시간({_hm(starts_at)})보다 늦어야 합니다. 종료 시간을 확인해 주세요.")
     if not (session["starts_at"] <= starts_at < ends_at <= session["ends_at"]):
         raise ValidationError(
-            f"talk {starts_at}–{ends_at} must be inside session {session['starts_at']}–{session['ends_at']}")
+            f"발표 시간({_hm(starts_at)}–{_hm(ends_at)})은 세션 시간({_hm(session['starts_at'])}–{_hm(session['ends_at'])}) 안에 있어야 합니다. 시작 시간과 종료 시간을 확인해 주세요.")
 
 
 def add_talk(conn: sqlite3.Connection, actor_id: int, session_id: int, *, title: str, starts_at: str,
@@ -141,7 +162,7 @@ def add_talk(conn: sqlite3.Connection, actor_id: int, session_id: int, *, title:
              speaker_name: str | None = None) -> dict:
     session = get_session(conn, session_id)
     if not auth.can_manage_session(conn, actor_id, session_id):
-        raise PermissionDenied("only the organizer or this session's host can add talks")
+        raise PermissionDenied("주최자나 이 세션 호스트만 발표를 추가할 수 있음")
     _check_inside(session, starts_at, ends_at)
     talk_id = _q.insert(
         conn,
@@ -154,10 +175,10 @@ def add_talk(conn: sqlite3.Connection, actor_id: int, session_id: int, *, title:
 def update_talk(conn: sqlite3.Connection, actor_id: int, talk_id: int, **fields) -> dict:
     unknown = set(fields) - set(TALK_FIELDS)
     if unknown:
-        raise ValidationError(f"unknown talk fields: {sorted(unknown)}")
+        raise ValidationError("수정할 수 없는 발표 항목이 포함되어 있습니다.")
     talk = get_talk(conn, talk_id)
     if not auth.can_edit_talk(conn, actor_id, talk_id):
-        raise PermissionDenied("only the organizer, the session host, or the speaker can edit this talk")
+        raise PermissionDenied("주최자·세션 호스트·발표자만 이 발표를 고칠 수 있음")
     if not fields:
         return talk
     merged = {**talk, **fields}
@@ -170,7 +191,7 @@ def update_talk(conn: sqlite3.Connection, actor_id: int, talk_id: int, **fields)
 def add_speaker(conn: sqlite3.Connection, actor_id: int, talk_id: int, user_id: int) -> None:
     talk = get_talk(conn, talk_id)
     if not auth.can_manage_session(conn, actor_id, talk["session_id"]):
-        raise PermissionDenied("only the organizer or this session's host can add speakers")
+        raise PermissionDenied("주최자나 이 세션 호스트만 발표자를 추가할 수 있음")
     auth.get_user(conn, user_id)
     _q.run(conn, "INSERT INTO talk_speaker(talk_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING", (talk_id, user_id))
     _q.run(conn, "INSERT INTO conference_member(conference_id, user_id, role) VALUES (?, ?, 'speaker') ON CONFLICT DO NOTHING",
@@ -244,7 +265,7 @@ def update_conference(conn: sqlite3.Connection, actor_id: int, conference_id: in
     auth.require_role(conn, actor_id, conference_id, "organizer")
     merged = {**conf, **fields}
     if not (merged["name"] or "").strip():
-        raise ValidationError("name is required")
+        raise ValidationError("이름을 입력")
     _check_dates(merged["start_date"], merged["end_date"])
     _set(conn, "conference", conference_id, fields)
     return get_conference(conn, conference_id)
@@ -263,7 +284,7 @@ def update_room(conn: sqlite3.Connection, actor_id: int, room_id: int, **fields)
     room = _room(conn, room_id)
     auth.require_role(conn, actor_id, room["conference_id"], "organizer")
     if "code" in fields and not (fields["code"] or "").strip():
-        raise ValidationError("room code is required")
+        raise ValidationError("호실 코드를 입력")
     _set(conn, "room", room_id, fields)
     return _room(conn, room_id)
 
@@ -278,7 +299,7 @@ def update_session(conn: sqlite3.Connection, actor_id: int, session_id: int, **f
     outside = _q.one(conn, "SELECT title FROM talk WHERE session_id = ? AND (starts_at < ? OR ends_at > ?) LIMIT 1",
                      (session_id, merged["starts_at"], merged["ends_at"]))
     if outside:
-        raise ValidationError(f"talk '{outside['title']}' would fall outside the session")
+        raise ValidationError(f"발표 '{outside['title']}'이(가) 세션 시간 밖으로 나가게 됨")
     _set(conn, "session", session_id, fields)
     return get_session(conn, session_id)
 
@@ -298,7 +319,7 @@ def set_talk_speaker(conn: sqlite3.Connection, actor_id: int, talk_id: int, user
     talk = get_talk(conn, talk_id)
     auth.require_role(conn, actor_id, talk["conference_id"], "organizer")
     if user_id is not None and "speaker" not in auth.roles_of(conn, user_id, talk["conference_id"]):
-        raise ValidationError("the speaker must be a member with the speaker role")
+        raise ValidationError("발표자 계정은 이 학회에서 발표자 역할인 멤버여야 함")
     _q.run(conn, "DELETE FROM talk_speaker WHERE talk_id = ?", (talk_id,))
     if user_id is not None:
         _q.run(conn, "INSERT INTO talk_speaker(talk_id, user_id) VALUES (?, ?)", (talk_id, user_id))
@@ -320,7 +341,7 @@ def _target(conn: sqlite3.Connection, kind: str, row_id: int) -> tuple[dict, lis
         row = _event(conn, row_id)
         talks = []
     else:
-        raise ValidationError(f"unknown kind {kind!r}")
+        raise ValidationError("지원하지 않는 일정 유형입니다.")
     return row, [t["id"] for t in talks]
 
 

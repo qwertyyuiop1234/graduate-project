@@ -154,7 +154,7 @@ def seed(conn: sqlite3.Connection) -> dict:
     attendee = auth.register(conn, "attendee@example.com", "참가자 (가상)", PASSWORD)["id"]
 
     conf = conference.create_conference(
-        conn, org, slug="acl2026-fictional", name="ACL 2026 (가상)", start_date="2026-10-15", end_date="2026-10-16",
+        conn, org, slug=conference.DEMO_SLUG, name="ACL 2026 (가상)", start_date="2026-10-15", end_date="2026-10-16",
         venue="A컨벤션센터", address="서울특별시 가상구 학회로 123 (가상 주소)", is_fictional=True)["id"]
     for name, start, end, place in COMMON:
         conference.add_common_event(conn, org, conf, name=name, starts_at=_at(_minutes(start)),

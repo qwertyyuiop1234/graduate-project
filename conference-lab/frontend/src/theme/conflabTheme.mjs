@@ -2,7 +2,7 @@
 // 고친 뒤에는 반드시 다시 빌드한다 (빌드 결과 conflab.css · conflab.js를 앱이 읽는다):
 //   cd frontend && npx astryx theme build src/theme/conflabTheme.mjs --out src/theme/conflab.css
 //
-// 값은 [밝은 테마, 어두운 테마] 쌍이다. 어느 쪽을 쓸지는 사용자가 고른다 (기본 밝게, src/ui/themeMode.js).
+// 값은 [밝은 테마, 어두운 테마] 쌍이다. 지금은 밝은 테마만 쓴다 (main.jsx mode="light", 2026-11-19 사용자 결정).
 // - Astryx 토큰(--color-*, --font-size-*, --radius-* …)은 Astryx 컴포넌트가 읽는다.
 // - --v4-* 토큰은 화면 CSS가 읽는 안정된 이름이다 (명세 §4.2 색 역할, §4.3 크기). 화면 CSS는 색 값을 직접 쓰지 않는다.
 import { defineTheme } from "@astryxdesign/core/theme";

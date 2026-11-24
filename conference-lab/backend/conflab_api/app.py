@@ -14,13 +14,13 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
 from conflab_db import analysis, auth, conference, demo, jobs, log, material, open_db, personal, stage3
 from conflab_db.errors import AuthError, Conflict, NotFound, PermissionDenied, RateLimited, ValidationError
 
-from . import admin, mock_analysis, real_analysis
+from . import admin, mock_analysis, real_analysis, speaker
 
 DB_PATH = os.environ.get("CONFLAB_DB", "data.nosync/conflab.db")
 PAGE = Path(__file__).resolve().parents[2] / "mockups" / "index-v3.html"
@@ -29,13 +29,19 @@ IMAGE_ROOT = Path(os.environ.get("CONFLAB_IMAGE_ROOT",
                                   Path(__file__).resolve().parents[2] / "prototype" / "data.nosync" / "extracted")).resolve()
 COOKIE = "cl_session"
 
+
+def upload_root() -> Path:
+    """발표자가 올린 PDF와 쪽 그림 폴더. 기본은 DB 옆 uploads/ (data.nosync 아래라 git에 안 들어감)."""
+    return Path(os.environ.get("CONFLAB_UPLOAD_ROOT") or Path(DB_PATH).resolve().parent / "uploads").resolve()
+
 app = FastAPI(title="Conference Lab API (prototype)")
 _sessions: dict[str, int] = {}  # token -> user id
 
 _STATUS = {NotFound: 404, PermissionDenied: 403, Conflict: 409, ValidationError: 422, AuthError: 401, RateLimited: 429}
 for _err, _code in _STATUS.items():
     app.add_exception_handler(
-        _err, lambda _req, exc, code=_code: JSONResponse({"detail": str(exc)}, status_code=code))
+        _err, lambda _req, exc, code=_code: JSONResponse(
+            {"detail": "없거나 접근할 수 없는 항목입니다." if code == 404 else str(exc)}, status_code=code))
 
 
 # ---------------------------------------------------------------- plumbing
@@ -53,30 +59,39 @@ def db() -> Iterator[sqlite3.Connection]:
 def current_user(cl_session: str | None = Cookie(default=None)) -> int:
     user_id = _sessions.get(cl_session or "")
     if user_id is None:
-        raise HTTPException(401, "login required")
+        raise HTTPException(401, "로그인이 필요합니다. 다시 로그인해 주세요.")
     return user_id
 
 
-def _member(conn: sqlite3.Connection, user_id: int, conference_id: int) -> None:
+def _member(conn: sqlite3.Connection, user_id: int, conference_id: int, what: str = "conference") -> None:
+    """Non-members get the same 404 as a missing address: a guessed address or talk id reveals nothing."""
     if not auth.roles_of(conn, user_id, conference_id):
-        raise PermissionDenied("you are not a member of this conference")
+        raise NotFound(what)
 
 
 def _talk(conn: sqlite3.Connection, user_id: int, talk_id: int) -> dict:
     t = conference.get_talk(conn, talk_id)
-    _member(conn, user_id, t["conference_id"])
+    _member(conn, user_id, t["conference_id"], "talk")
     return t
 
 
 # 내 학회 목록·새 학회·참가 코드, 주최자 관리 API (admin.py)
 app.include_router(admin.build_router(db, current_user))
+# 발표자: 내 발표 · PDF 자료 올리기 (speaker.py)
+app.include_router(speaker.build_router(db, current_user, lambda: DB_PATH, upload_root))
 
 
 # ---------------------------------------------------------------- page
 
 @app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    # 실제 앱은 /app/ (React 빌드). 루트로 들어와도 앱으로 보낸다
+    return RedirectResponse("/app/", status_code=307)
+
+
+@app.get("/mockup", include_in_schema=False)
 def page() -> FileResponse:
-    # no-store: the browser must not show an old cached page (e.g. a static server's index.html on the same port)
+    # 예전 v3 목업 (참고용). no-store: the browser must not show an old cached page
     return FileResponse(PAGE, headers={"Cache-Control": "no-store"})
 
 
@@ -124,7 +139,7 @@ def conference_view(slug: str, user_id: int = Depends(current_user), conn: sqlit
     conf = conference.get_conference_by_slug(conn, slug)
     roles = auth.roles_of(conn, user_id, conf["id"])
     if not roles:
-        raise PermissionDenied("you are not a member of this conference")
+        raise NotFound("conference")
     tt = conference.timetable(conn, conf["id"], conf["start_date"])
     for r in tt["rooms"]:
         for s in r["sessions"]:
@@ -271,7 +286,8 @@ def _image_file(image_path: str | None) -> Path | None:
     if not image_path:
         return None
     path = Path(image_path).resolve()
-    return path if _nfc(IMAGE_ROOT) in _nfc(path).parents and path.is_file() else None
+    roots = (_nfc(IMAGE_ROOT), _nfc(upload_root()))  # 실제 데모 덱 그림 · 발표자가 올린 PDF의 쪽 그림
+    return path if any(r in _nfc(path).parents for r in roots) and path.is_file() else None
 
 
 def _evidence(item: dict) -> list[dict]:
@@ -336,13 +352,14 @@ def talk_detail(talk_id: int, user_id: int = Depends(current_user), conn: sqlite
 
 
 def _shown_material(conn: sqlite3.Connection, user_id: int, talk_id: int) -> dict | None:
-    """발표 화면이 보여 줄 자료: 이 사용자의 AI 작업이 쓰는 자료(볼 수 있고 AI 처리 허용), 없으면 볼 수 있는 첫 자료.
+    """발표 화면이 보여 줄 자료: 이 사용자의 AI 작업이 쓰는 자료(볼 수 있고 AI 처리 허용), 없으면 볼 수 있는 최신 완료 자료.
     분석·요약의 근거 쪽 번호가 화면의 슬라이드와 같은 자료를 가리키게 한다."""
     usable = material.ai_usable_material(conn, talk_id, viewer_id=user_id)["material"]
     if usable is not None:
         return usable
     mats = material.list_materials(conn, user_id, talk_id)
-    return mats[0] if mats else None
+    ready = [m for m in mats if m["status"] == "ready"]
+    return ready[-1] if ready else mats[-1] if mats else None
 
 
 def _summary_view(conn: sqlite3.Connection, user_id: int, talk_id: int) -> dict | None:
@@ -451,10 +468,10 @@ def run_analysis(talk_id: int, body: AnalysisIn, response: Response, user_id: in
 def slide_image(slide_id: int, user_id: int = Depends(current_user), conn: sqlite3.Connection = Depends(db)) -> FileResponse:
     s = demo.slide_image(conn, slide_id)
     if not material.can_view_material(conn, user_id, s["material_id"]):
-        raise PermissionDenied("you cannot view this material")
+        raise NotFound("slide")  # 볼 수 없는 슬라이드는 없는 슬라이드와 같게 (번호로 다른 학회 자료를 떠보지 못하게)
     path = _image_file(s["image_path"])
     if path is None:
-        raise NotFound("image not available")
+        raise NotFound("슬라이드 이미지를 찾을 수 없습니다.")
     return FileResponse(path, media_type="image/png")
 
 
@@ -537,4 +554,4 @@ def item_feedback(item_id: int, body: FeedbackIn, user_id: int = Depends(current
 
 @app.exception_handler(sqlite3.OperationalError)
 def _db_error(_req: Request, exc: sqlite3.OperationalError) -> JSONResponse:
-    return JSONResponse({"detail": f"database error: {exc}"}, status_code=500)
+    return JSONResponse({"detail": "데이터를 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요."}, status_code=500)

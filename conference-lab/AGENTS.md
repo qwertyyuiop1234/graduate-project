@@ -175,11 +175,12 @@ conference-lab/
   - 개발 서버 (목업 v3 ↔ DB): `UV_PROJECT_ENVIRONMENT=.venv.nosync uv run uvicorn conflab_api.app:app --reload --port 8000`
   - 테스트: `cd backend && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run pytest -q`
   - 실제 공개 발표 데모 1건: prototype에서 `make demo` → `uv run python -m conflab_api.real_demo data.nosync/conflab.db data.nosync/real_demo_pack.json` (105호 "실제 자료 데모", 화면에 "실제 공개 발표자료 · 실제 파이프라인 결과")
-  - 실제 프로그램: `uv run python -m conflab_api.real_demo data.nosync/conflab.db --program data.nosync/real_packs` (101·102호 20칸을 공개 덱 20개로 같은 칸·같은 ID에 바꿈, 103·104호는 가상. 덱 배치는 `real_demo.PROGRAM`, 묶음 만드는 법은 `frontend/README.md` '실제 프로그램')
+  - 실제 프로그램: `uv run python -m conflab_api.real_demo data.nosync/conflab.db --program data.nosync/real_packs` (묶음 40개로 101~105호를 같은 칸·같은 ID에 바꿈. 101·102호용 20개만 있으면 `--base-only`로 101·102호만, 103·104호는 가상. 나중에 `--expansion-only`로 103~105호 추가. 덱 배치는 `real_demo.PROGRAM`, 묶음 만드는 법은 `frontend/README.md` '실제 프로그램')
 - 웹 (React, `frontend/`): `npm install` → `npm run dev` (http://localhost:5173/app/, API는 :8000 프록시) / `npm run build` → FastAPI가 `/app/`에서 제공. 자세한 내용은 `frontend/README.md`
   - 주소: `#/` 내 학회 목록(새 학회·참가 코드) → `#/c/<slug>/` 시간표 · `mine` · `talk/<id>` · `admin/<members|schedule|info>`
   - 주최자 관리 화면(데모): 학회 생성·정보, 멤버 추가(새 계정은 임시 비밀번호)·역할(주최자/발표자/참가자)·내보내기·CSV, 호실·세션·발표·공통 일정 편집과 삭제(미리 보기), 참가 코드. 설계: `docs/superpowers/specs/2026-11-17-admin-page-design.md`, 삭제·응답 형식 결정: `docs/adr-002-admin-hard-delete.md`
-  - 아직 없는 것: 세션 호스트 위임, 자료 업로드, 참가자 시간표의 여러 날 표시.
+  - 발표자 자료 업로드: `#/c/<slug>/my-talks`, PDF만 50MB까지. 기본 참가자만 + AI 허용 (2026-11-19 사용자 결정). FastAPI 응답 후 백그라운드에서 PDF 텍스트·쪽 그림 추출. 빈 세션도 참가자 시간표에 표시한다.
+  - 아직 없는 것: 세션 호스트 위임, 참가자 시간표의 여러 날 표시.
   - 관리 화면 E2E: `python frontend/e2e/e2e_admin.py <새 시드 DB> <스크린샷 폴더>` (서버를 그 DB로 :8765에 띄운 뒤)
 - 웹 실시간 AI (분석·요약·추천, 2026-11-17): API는 작업을 줄 세우고(`ai_job`), prototype의 작업자가 처리한다. `cd prototype && UV_PROJECT_ENVIRONMENT=.venv.nosync uv run python -m conflab worker` (`GEMINI_API_KEY` 필요, API와 같은 DB 파일). 작업자가 꺼져 있으면 분석은 미리 만든 결과·예시, 요약·추천은 503. 자세한 내용은 `backend/README.md`, `prototype/README.md`
 - 린트/포맷: `TBD`

@@ -6,6 +6,15 @@ Conference Lab의 SQLite 데이터 계층(`conflab_db`)과 목업 화면을 DB�
 
 DB 계층 설계: `../docs/superpowers/specs/2026-11-04-sqlite-db-design.md`
 
+## 발표자 PDF 업로드
+
+- `GET /api/conferences/{slug}/my-talks`: 로그인한 발표자가 연결된 발표와 자료 처리 상태.
+- `POST /api/talks/{talk_id}/materials`: multipart `file`(PDF, 50MB까지), `visibility`(기본 `attendees_only`), `ai_processing`(기본 `allowed`).
+- `PUT /api/materials/{material_id}`: 공개 범위·AI 허용 변경. 자기 발표의 발표자·담당 호스트·주최자만 변경 가능.
+- 저장 위치: `CONFLAB_UPLOAD_ROOT` 또는 DB 옆 `uploads/`. PDF에서 쪽별 PNG와 T1 텍스트를 추출하며 텍스트 없는 쪽은 `extraction_failed`로 표시한다.
+- 추출은 API 응답 후 FastAPI 백그라운드 작업으로 실행한다. 별도 AI 워커는 필요 없지만, 서버 종료 시 작업 복구·재시도는 아직 지원하지 않는다.
+- 새 자료는 이전 자료·노트를 삭제하지 않는다. AI와 뷰어는 열람·AI 허용 조건에 맞는 최신 완료 자료를 우선한다.
+
 ## 설치와 테스트
 
 iCloud 동기화를 피하려고 가상환경 이름을 `.venv.nosync`로 쓴다.
@@ -189,12 +198,15 @@ export CONFLAB_SMTP_USER='your-account@gmail.com'
 read -s 'CONFLAB_SMTP_PASSWORD?Gmail 앱 비밀번호 (입력 숨김): '
 export CONFLAB_SMTP_PASSWORD
 export CONFLAB_PUBLIC_URL='https://your-service.example.com'
+export CONFLAB_MAIL_SENDERS='your-organizer-login@your-domain.example'   # 메일을 보낼 수 있는 주최자 계정 (쉼표로 여러 명)
 # 선택: CONFLAB_SMTP_HOST=smtp.gmail.com, CONFLAB_SMTP_PORT=587, CONFLAB_MAIL_FROM
 # 587은 STARTTLS, 465는 TLS 연결. TLS 없이 비밀번호를 보내지 않음.
 # 기존 DB를 다른 작업 폴더에서 쓰는 경우 절대경로로 지정:
 # export CONFLAB_DB='/absolute/path/to/conflab.db'
 UV_PROJECT_ENVIRONMENT=.venv.nosync uv run uvicorn conflab_api.app:app --port 8000
 ```
+
+**보낼 수 있는 사람과 횟수:** 로그인한 사람은 누구나 학회를 만들어 주최자가 될 수 있으므로, 운영자 Gmail로는 `CONFLAB_MAIL_SENDERS`에 적은 주최자 계정만 보냅니다(비워두면 아무도 못 보냄). 초대로 만든 계정은 초대한 사람이 비밀번호를 알 수 있어서 적어 두어도 보내지 못하고, 적힌 주소로는 초대 계정을 만들 수 없습니다(409). 시드 계정(`organizer@example.com` 등)은 비밀번호가 README에 공개돼 있으니 혼자 쓰는 로컬 시험이 아니면 적지 마세요. 보내는 계정 하나당 24시간에 200통, 한 수신 주소에 한 시간에 3번까지이며(API를 다시 켜면 초기화), 넘으면 멤버 등록은 유지하고 `limited`로 알립니다. 이메일 칸에는 주소 하나만 받습니다(쉼표·세미콜론·꺾쇠·공백이 있으면 422).
 
 `CONFLAB_PUBLIC_URL`에는 `/app/` 이전 주소를 넣습니다. 기본값 `http://localhost:8000`은 본인 컴퓨터에서만 유효합니다. 다른 사람에게 초대하려면 상대가 접속 가능한 배포 주소 또는 네트워크 주소를 넣어야 하며, 이 설정 자체가 서버를 외부에 공개하지는 않습니다. UI 상단에 설정 상태와 주소가 표시됩니다.
 
