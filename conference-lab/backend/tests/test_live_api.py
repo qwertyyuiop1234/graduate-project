@@ -6,7 +6,7 @@ from conflab_api import app as api
 from conflab_api import real_analysis
 from conflab_db import _q, analysis, jobs, material, open_db, personal, seed, stage3
 
-SLUG = "acl2026-fictional"
+SLUG = "224479240295"
 
 
 @pytest.fixture
@@ -198,7 +198,7 @@ def test_rate_limit_and_stale_worker(seeded, monkeypatch):
 def test_worker_side_queue_operations(conn):
     from conflab_db import auth, conference
     u = auth.register(conn, "u@example.com", "u", "password123")["id"]
-    cid = conference.create_conference(conn, u, slug="cc", name="c", start_date="2026-10-15", end_date="2026-10-15")["id"]
+    cid = conference.create_conference(conn, u, name="c", start_date="2026-10-15", end_date="2026-10-15")["id"]
     a = jobs.enqueue(conn, u, "recommend", conference_id=cid)
     b = jobs.enqueue(conn, u, "recommend", conference_id=cid, params={"x": 1})  # 다른 요청은 따로
     assert a["id"] != b["id"]
@@ -280,7 +280,7 @@ def test_enqueue_takes_the_write_lock_first(tmp_path):
     a = open_db(path)
     with a:
         u = auth.register(a, "u@example.com", "u", "password123")["id"]
-        cid = conference.create_conference(a, u, slug="cc", name="c", start_date="2026-10-15", end_date="2026-10-15")["id"]
+        cid = conference.create_conference(a, u, name="c", start_date="2026-10-15", end_date="2026-10-15")["id"]
     b = open_db(path)
     b.execute("PRAGMA busy_timeout = 50")
     a.execute("BEGIN IMMEDIATE")  # a가 쓰기 잠금을 잡고 있는 동안 b는 기다리다 실패해야 한다 (확인만 하고 넣지 않음)
@@ -299,7 +299,7 @@ def test_enqueue_takes_the_write_lock_first(tmp_path):
 def test_recover_leaves_jobs_of_a_live_worker(conn):
     from conflab_db import auth, conference
     u = auth.register(conn, "u@example.com", "u", "password123")["id"]
-    cid = conference.create_conference(conn, u, slug="cc", name="c", start_date="2026-10-15", end_date="2026-10-15")["id"]
+    cid = conference.create_conference(conn, u, name="c", start_date="2026-10-15", end_date="2026-10-15")["id"]
     jobs.enqueue(conn, u, "recommend", conference_id=cid)
     jobs.enqueue(conn, u, "recommend", conference_id=cid, params={"x": 1})
     jobs.heartbeat(conn, "alive")

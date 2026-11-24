@@ -36,8 +36,19 @@ function conferenceDays(c, fallback) {
 }
 
 /** 시간대(같은 시각에 시작하는 발표 묶음)와 공통 일정을 시작 시각 순으로 */
-function buildTimeline(dayTalks, dayCommons) {
+function buildTimeline(dayTalks, dayCommons, emptySessions = []) {
   const out = buildSlots(dayTalks).map((s) => ({ kind: "slot", key: `s${s.key}`, start: s.start, end: s.end, startAbs: s.startAbs, endAbs: s.endAbs, talks: s.items }));
+  // 발표가 아직 없는 세션도 그 시작 시각 줄에 빈칸으로 보여 준다 (주최자가 넣은 세션이 시간표에서 사라져 보이지 않게)
+  for (const s of emptySessions) {
+    const startAbs = tsAbs(s.starts_at);
+    let row = out.find((x) => x.kind === "slot" && x.startAbs === startAbs);
+    if (!row) {
+      row = { kind: "slot", key: `e${startAbs}`, start: s.starts_at, end: s.ends_at, startAbs, endAbs: tsAbs(s.ends_at), talks: [] };
+      out.push(row);
+    }
+    row.empties = [...(row.empties || []), s];
+    row.endAbs = Math.max(row.endAbs, tsAbs(s.ends_at));
+  }
   for (const c of dayCommons) {
     out.push({ kind: "common", key: `c${c.id ?? c.name}${c.starts_at}`, start: c.starts_at, end: c.ends_at, startAbs: tsAbs(c.starts_at), endAbs: tsAbs(c.ends_at), c });
   }
@@ -73,7 +84,9 @@ export default function Timetable(ctx) {
 
   const dayTalks = useMemo(() => (dayLoaded ? talkList : []), [dayLoaded, talkList]);
   const dayCommons = useMemo(() => (dayLoaded ? commons : []), [dayLoaded, commons]);
-  const timeline = useMemo(() => buildTimeline(dayTalks, dayCommons), [dayTalks, dayCommons]);
+  const daySessions = useMemo(() => (dayLoaded ? rooms.flatMap((r) => (r.sessions || [])
+    .filter((s) => !s.talks?.length).map((s) => ({ ...s, roomId: r.id, room: r.code, roomName: r.name }))) : []), [dayLoaded, rooms]);
+  const timeline = useMemo(() => buildTimeline(dayTalks, dayCommons, daySessions), [dayTalks, dayCommons, daySessions]);
 
   // 추천: 홈과 같은 상태 (첫날 시간표에 있는 것만 순위 순, '관심 없음'으로 숨긴 것은 빠짐). 다른 날 추천은 개수만
   const recState = useRecommendations(ctx);
@@ -396,11 +409,14 @@ function TalkList(props) {
   const render = (it) => {
     if (it.kind === "common") return showCommons ? <CommonRow key={it.key} it={it} clock={clock} /> : null;
     const rows = it.talks.filter(match);
-    if (!rows.length) return null;
-    return (
+    const gaps = filter === "all" ? (it.empties || []).filter((s) => !room || s.room === room) : [];
+    const empties = gaps.length ? <div key={`${it.key}-e`} className="tt-lempties">{gaps.map((s) => <EmptySession key={`e${s.id}`} s={s} withRoom />)}</div> : null;
+    if (!rows.length) return empties;
+    return [
       <SlotSection key={it.key} it={it} rows={rows} live={live?.key === it.key} next={next?.key === it.key ? next : null}
-        focus={focusKey === it.key} {...props} />
-    );
+        focus={focusKey === it.key} {...props} />,
+      empties,
+    ];
   };
 
   const matchedAll = slots.flatMap((it) => it.talks.filter(match));
@@ -411,7 +427,8 @@ function TalkList(props) {
   const pastEnd = past.reduce((e, it) => (it.endAbs > e.endAbs ? it : e), past[0]);
 
   let empty = null;
-  if (!matchedAll.length) {
+  const hasEmpties = filter === "all" && slots.some((it) => (it.empties || []).some((s) => !room || s.room === room));
+  if (!matchedAll.length && !hasEmpties) {
     if (filter === "mine") empty = <MineEmpty />;
     else if (filter === "rec") empty = profile ? null : <p className="tt-empty">추천 없음</p>;
     else empty = <p className="tt-empty">조건에 맞는 발표 없음</p>;
@@ -628,9 +645,11 @@ function Grid({ ctx, timeline, rooms, clock, filter, room, tall, day }) {
           <div className="tt-gtime v4-tnum" role="rowheader">{hhmm(it.start)}</div>
           {cols.map((r) => {
             const here = it.talks.filter((t) => t.roomId === r.id);
+            const gaps = (it.empties || []).filter((s) => s.roomId === r.id);
             return (
               <div key={r.id} className="tt-gc" role="cell">
                 {here.map((t) => <Cell key={t.id} t={t} ctx={ctx} clock={clock} dim={out(t)} />)}
+                {gaps.map((s) => <EmptySession key={`e${s.id}`} s={s} dim={!!room && s.room !== room} />)}
               </div>
             );
           })}
@@ -655,6 +674,16 @@ function Grid({ ctx, timeline, rooms, clock, filter, room, tall, day }) {
         })}
       </div>
       {rows}
+    </div>
+  );
+}
+
+// 발표가 아직 없는 세션 (빈칸). 링크가 아니다: 들어갈 발표가 없다
+function EmptySession({ s, dim = false, withRoom = false }) {
+  return (
+    <div className={`tt-cempty ${dim ? "is-dim" : ""}`}>
+      <span className="tt-cempty-name">{s.name}</span>
+      <span className="tt-csp v4-tnum">{withRoom ? `${s.roomName || `${s.room}호`} · ` : ""}{fmtRange(s.starts_at, s.ends_at)} · 발표 없음</span>
     </div>
   );
 }

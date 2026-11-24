@@ -10,7 +10,7 @@ from conflab_api import real_demo
 from conflab_db import demo, open_db, seed
 from conflab_db.errors import ValidationError
 
-SLUG = "acl2026-fictional"
+SLUG = "224479240295"
 LABEL = "실제 공개 발표자료 · 실제 파이프라인 결과"
 
 

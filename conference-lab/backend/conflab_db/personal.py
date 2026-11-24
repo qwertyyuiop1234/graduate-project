@@ -12,12 +12,12 @@ _NOW = "strftime('%Y-%m-%dT%H:%M:%S', 'now')"
 
 def _own(actor_id: int, user_id: int, what: str) -> None:
     if actor_id != user_id:
-        raise PermissionDenied(f"{what} is visible only to its owner")
+        raise PermissionDenied("개인 기록은 본인만 볼 수 있습니다.")
 
 
 def upsert_profile(conn: sqlite3.Connection, user_id: int, *, topic: str, problem: str, keywords: list[str]) -> dict:
     if not isinstance(keywords, list) or not all(isinstance(k, str) for k in keywords):
-        raise ValidationError("keywords must be a list of strings")
+        raise ValidationError("관심 키워드는 문자 목록으로 입력해 주세요.")
     cleaned = [k.strip() for k in keywords if k.strip()]
     _q.run(
         conn,
@@ -50,7 +50,7 @@ def same_profile(a: dict | None, b: dict | None) -> bool:
 
 def save_schedule(conn: sqlite3.Connection, user_id: int, talk_id: int, status: str = "attend") -> None:
     if status not in SCHEDULE_STATUS:
-        raise ValidationError(f"status must be one of {SCHEDULE_STATUS}: {status!r}")
+        raise ValidationError("일정 상태는 참석 또는 자료만 저장으로 선택해 주세요.")
     get_talk(conn, talk_id)
     _q.run(conn, "INSERT INTO schedule_item(user_id, talk_id, status) VALUES (?, ?, ?)"
                  " ON CONFLICT(user_id, talk_id) DO UPDATE SET status = excluded.status",
@@ -87,7 +87,7 @@ def upsert_note(conn: sqlite3.Connection, user_id: int, talk_id: int, body: str,
         belongs = _q.one(conn, "SELECT 1 AS ok FROM slide sl JOIN material m ON m.id = sl.material_id"
                                " WHERE sl.id = ? AND m.talk_id = ?", (slide_id, talk_id))
         if belongs is None:
-            raise ValidationError(f"slide {slide_id} does not belong to talk {talk_id}")
+            raise ValidationError("이 발표에 속한 슬라이드에만 노트를 남길 수 있습니다.")
     existing = _q.one(conn, "SELECT id FROM note WHERE user_id = ? AND talk_id = ? AND slide_id IS ?",
                       (user_id, talk_id, slide_id))
     if not body.strip():

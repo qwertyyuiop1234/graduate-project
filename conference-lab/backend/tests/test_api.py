@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from conflab_api import app as api
 from conflab_db import open_db, seed
 
-SLUG = "acl2026-fictional"
+SLUG = "224479240295"
 
 
 @pytest.fixture
@@ -33,6 +33,19 @@ def test_login_required_and_bad_password(seeded):
     assert client().get("/api/me").json()["email"] == "attendee@example.com"
 
 
+def test_common_errors_explain_the_problem_in_korean(seeded):
+    assert client(None).get("/api/me").json()["detail"] == "로그인이 필요합니다. 다시 로그인해 주세요."
+    c = client()
+    assert c.get("/api/talks/999999").json()["detail"] == "없거나 접근할 수 없는 항목입니다."
+    talk = seeded["talks"]["101-a1"]
+    response = c.put(f"/api/schedule/{talk}", json={"status": "maybe"})
+    assert response.status_code == 422
+    assert response.json()["detail"] == "일정 상태는 참석 또는 자료만 저장으로 선택해 주세요."
+    response = c.get(f"/api/admin/{SLUG}/schedule")
+    assert response.status_code == 403
+    assert response.json()["detail"] == "이 작업을 수행할 권한이 없습니다."
+
+
 def test_logout_ends_session(seeded):
     c = client()
     c.post("/api/logout")
@@ -55,8 +68,9 @@ def test_non_member_is_refused(seeded):
         auth.register(conn, "outsider@example.com", "외부인", seed.PASSWORD)
     conn.close()
     c = client("outsider@example.com")
-    assert c.get(f"/api/conferences/{SLUG}").status_code == 403
-    assert c.put(f"/api/schedule/{seeded['talks']['101-a1']}", json={}).status_code == 403
+    assert c.get(f"/api/conferences/{SLUG}").status_code == 404
+    assert c.put(f"/api/schedule/{seeded['talks']['101-a1']}", json={}).status_code == 404
+    assert c.get(f"/api/talks/{seeded['talks']['101-a1']}").status_code == 404
 
 
 def test_schedule_profile_and_dismiss_round_trip(seeded):
@@ -154,7 +168,9 @@ def test_analysis_without_fixture_is_empty(seeded):
     assert a["items"] == []
 
 
-def test_page_is_served(seeded):
-    r = TestClient(api.app).get("/")
+def test_root_goes_to_app_and_mockup_is_served(seeded):
+    r = TestClient(api.app).get("/", follow_redirects=False)
+    assert r.status_code == 307 and r.headers["location"] == "/app/"
+    r = TestClient(api.app).get("/mockup")
     assert r.status_code == 200 and "Conference Lab" in r.text
     assert r.headers["cache-control"] == "no-store"

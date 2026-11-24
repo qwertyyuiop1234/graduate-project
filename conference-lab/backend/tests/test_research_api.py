@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from conflab_api import app as api
 from conflab_db import analysis, auth, conference, jobs, open_db, personal, seed
 
-SLUG = "acl2026-fictional"
+SLUG = "224479240295"
 
 
 @pytest.fixture
@@ -35,7 +35,7 @@ def test_requires_login_and_membership(seeded):
     with conn:
         auth.register(conn, "outsider@example.com", "외부인", seed.PASSWORD)
     conn.close()
-    assert client("outsider@example.com").get(f"/api/conferences/{SLUG}/research").status_code == 403
+    assert client("outsider@example.com").get(f"/api/conferences/{SLUG}/research").status_code == 404
     assert client().get("/api/conferences/no-such-conf/research").status_code == 404
 
 
@@ -117,7 +117,7 @@ def test_other_conference_items_are_left_out(seeded):
     conn = db()
     with conn:
         org, att = seeded["users"]["organizer"], seeded["users"]["attendee"]
-        other = conference.create_conference(conn, org, slug="other-conf", name="다른 학회 (가상)",
+        other = conference.create_conference(conn, org, slug="300000000001", name="다른 학회 (가상)",
                                              start_date="2026-11-01", end_date="2026-11-01", is_fictional=True)["id"]
         room = conference.add_room(conn, org, other, code="201", floor="2층")["id"]
         ses = conference.add_session(conn, org, room, name="오전", starts_at="2026-11-01T10:00", ends_at="2026-11-01T11:00")["id"]
@@ -134,7 +134,7 @@ def test_other_conference_items_are_left_out(seeded):
     here = c.get(f"/api/conferences/{SLUG}/research").json()
     assert here["saved_items"] == [] and here["analyses"] == []
     assert {n["talk_id"] for n in here["notes"]} == {seeded["talks"]["101-a1"]}
-    there = c.get("/api/conferences/other-conf/research").json()
+    there = c.get("/api/conferences/300000000001/research").json()
     assert [i["id"] for i in there["saved_items"]] == [item]
     assert there["notes"] == [{"talk_id": talk, "slide_notes": 0, "memo": 1}]
     assert there["analyses"][0]["suggestions"] == 1 and there["analyses"][0]["source"] == "prepared"

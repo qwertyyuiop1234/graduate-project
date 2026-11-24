@@ -28,14 +28,14 @@ GATE_MESSAGES = {
 
 def _choice(value: str, allowed: tuple[str, ...], what: str) -> None:
     if value not in allowed:
-        raise ValidationError(f"{what} must be one of {allowed}: {value!r}")
+        raise ValidationError("자료 설정값을 확인해 주세요.")
 
 
 def add_material(conn: sqlite3.Connection, actor_id: int, talk_id: int, *, file_path: str, sha256: str, mime: str,
                  visibility: str = "attendees_only", ai_processing: str = "not_allowed") -> dict:
     get_talk(conn, talk_id)
     if not auth.can_edit_talk(conn, actor_id, talk_id):
-        raise PermissionDenied("only the organizer, the session host, or the speaker can upload materials")
+        raise PermissionDenied("주최자·담당 세션 호스트·발표자만 자료를 올릴 수 있습니다.")
     _choice(visibility, VISIBILITY, "visibility")
     _choice(ai_processing, AI_PROCESSING, "ai_processing")
     material_id = _q.insert(
@@ -54,7 +54,7 @@ def set_material_policy(conn: sqlite3.Connection, actor_id: int, material_id: in
                         visibility: str | None = None, ai_processing: str | None = None) -> dict:
     m = get_material(conn, material_id)
     if not auth.can_edit_talk(conn, actor_id, m["talk_id"]):
-        raise PermissionDenied("only the organizer, the session host, or the speaker can change material settings")
+        raise PermissionDenied("주최자·담당 세션 호스트·발표자만 자료 설정을 변경할 수 있습니다.")
     if visibility is not None:
         _choice(visibility, VISIBILITY, "visibility")
         _q.run(conn, "UPDATE material SET visibility = ? WHERE id = ?", (visibility, material_id))
@@ -82,10 +82,10 @@ def add_slide(conn: sqlite3.Connection, material_id: int, page_no: int, *,
 def add_slide_part(conn: sqlite3.Connection, slide_id: int, source: str, text: str) -> dict:
     tier = TIER_OF_SOURCE.get(source)
     if tier is None:
-        raise ValidationError(f"source must be one of {tuple(TIER_OF_SOURCE)}: {source!r}")
+        raise ValidationError("지원하지 않는 슬라이드 텍스트 출처입니다.")
     slide = _q.get(conn, "SELECT * FROM slide WHERE id = ?", (slide_id,), "slide")
     if slide["extraction_failed"]:
-        raise ValidationError("cannot add text to a slide marked extraction_failed")
+        raise ValidationError("텍스트 추출에 실패한 슬라이드에는 텍스트를 추가할 수 없습니다.")
     part_id = _q.insert(conn, "INSERT INTO slide_part(slide_id, source, tier, text) VALUES (?, ?, ?, ?)",
                         (slide_id, source, tier, text))
     return _q.get(conn, "SELECT * FROM slide_part WHERE id = ?", (part_id,), "slide_part")
@@ -120,7 +120,7 @@ def _parts(conn: sqlite3.Connection, slide_id: int) -> list[dict]:
 def list_slides(conn: sqlite3.Connection, user_id: int | None, material_id: int) -> list[dict]:
     """Slides for the viewer. Not for AI use: use ai_usable_slides for that."""
     if not can_view_material(conn, user_id, material_id):
-        raise PermissionDenied("you cannot view this material")
+        raise PermissionDenied("이 자료를 볼 수 있는 권한이 없습니다.")
     slides = _q.many(conn, "SELECT * FROM slide WHERE material_id = ? ORDER BY page_no", (material_id,))
     for s in slides:
         s["parts"] = _parts(conn, s["id"])
@@ -169,7 +169,7 @@ def ai_usable_material(conn: sqlite3.Connection, talk_id: int, *, viewer_id: int
     AI results quote slide text back to people, so on top of the AI gate (ai_usable_slides):
     - viewer_id: only materials that user may view (their own analysis, recommendations)
     - shared: only materials every member may view, never 'private' (a summary all members see)
-    Order: non-private materials first (lowest id), then private ones, so every viewer of a non-private
+    Order: non-private materials first (newest id), then private ones, so every viewer of a non-private
     material gets the same one (and the shared summary); the talk page shows the same one first.
     Returns {"material", "slides", "reason"}; reason None means usable.
     """
@@ -179,7 +179,7 @@ def ai_usable_material(conn: sqlite3.Connection, talk_id: int, *, viewer_id: int
     by_material: dict[int, list[dict]] = {}
     for s in gate["slides"]:
         by_material.setdefault(s["material_id"], []).append(s)
-    candidates = sorted((get_material(conn, mid) for mid in by_material), key=lambda m: (m["visibility"] == "private", m["id"]))
+    candidates = sorted((get_material(conn, mid) for mid in by_material), key=lambda m: (m["visibility"] == "private", -m["id"]))
     for m in candidates:
         material_id = m["id"]
         if shared and m["visibility"] == "private":

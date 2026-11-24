@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from conflab_api import app as api, invite_mail
 from conflab_db import open_db, seed, auth, conference
 
-BASE = "/api/admin/acl2026-fictional"
+BASE = "/api/admin/224479240295"
 
 
 @pytest.fixture
@@ -69,7 +69,7 @@ def test_new_invitation_tls_content_and_password(setup, smtp):
     assert msg['To'] == 'invite@example.com' and 'ACL 2026' in str(msg['Subject'])
     body = msg.get_content()
     assert result['temp_password'] in body
-    assert 'https://conference.example.com/app/#/c/acl2026-fictional/' in body
+    assert 'https://conference.example.com/app/#/c/224479240295/' in body
     with open_db(path) as conn:
         assert auth.login(conn, 'invite@example.com', result['temp_password'])
     conn.close()
@@ -126,7 +126,7 @@ def test_resend_and_explicit_reissue(setup, smtp):
     with open_db(path) as conn:
         assert auth.login(conn, 'invite@example.com', r['temp_password'])
         assert not auth.verify_password(original['temp_password'], conn.execute('SELECT password_hash FROM user WHERE id=?',(uid,)).fetchone()['password_hash'])
-        other = conference.create_conference(conn, uid, slug='other', name='Other', start_date='2026-11-17', end_date='2026-11-17')
+        other = conference.create_conference(conn, uid, name='Other', start_date='2026-11-17', end_date='2026-11-17')
     conn.close()
     assert c.post(url, json={'reset_password': True}).status_code == 409
     assert c.post(url, json={}).json()['mail']['status'] == 'sent'
@@ -140,8 +140,8 @@ def test_permissions_and_foreign_member(setup, smtp):
     outsider.post('/api/login',json={'email':'attendee@example.com','password':seed.PASSWORD})
     assert outsider.post(BASE+f'/members/{uid}/invite',json={}).status_code == 403
     assert outsider.get(BASE+'/mail-status').status_code == 403
-    outsider.post('/api/conferences',json={'slug':'other','name':'Other','start_date':'2026-11-17','end_date':'2026-11-17'})
-    assert outsider.post(f'/api/admin/other/members/{uid}/invite',json={}).status_code == 404
+    other = outsider.post('/api/conferences',json={'name':'Other','start_date':'2026-11-17','end_date':'2026-11-17'}).json()['slug']
+    assert outsider.post(f'/api/admin/{other}/members/{uid}/invite',json={}).status_code == 404
     assert c.post(BASE+'/members/999999/invite',json={}).status_code == 404
     assert not smtp[1]
 
@@ -190,7 +190,7 @@ def test_stored_multi_address_account_is_not_mailed(setup, smtp):
     c, path = setup
     with open_db(path) as conn:  # 주소 검사가 생기기 전에 만든 계정
         uid = auth.register(conn, 'a@example.com, b@example.com', '옛 계정', 'old-password')['id']
-        conf_id = conn.execute("SELECT id FROM conference WHERE slug = 'acl2026-fictional'").fetchone()['id']
+        conf_id = conn.execute("SELECT id FROM conference WHERE slug = '224479240295'").fetchone()['id']
         conn.execute("INSERT INTO conference_member(conference_id, user_id, role) VALUES (?, ?, 'attendee')", (conf_id, uid))
         conn.commit()
     conn.close()
@@ -211,14 +211,15 @@ def test_only_listed_organizers_send(setup, smtp, monkeypatch):
     monkeypatch.setenv(invite_mail.SENDERS_ENV, 'organizer@example.com')
     att = TestClient(api.app)
     att.post('/api/login', json={'email': 'attendee@example.com', 'password': seed.PASSWORD})
-    assert att.post('/api/conferences', json={'slug': 'mine', 'name': '내 학회', 'start_date': '2026-11-17',
-                                              'end_date': '2026-11-17'}).status_code == 200
-    r = att.post('/api/admin/mine/members', json={'email': 'victim@example.com', 'name': 'V', 'role': 'attendee',
+    r = att.post('/api/conferences', json={'name': '내 학회', 'start_date': '2026-11-17', 'end_date': '2026-11-17'})
+    assert r.status_code == 200
+    mine = r.json()['slug']
+    r = att.post(f'/api/admin/{mine}/members', json={'email': 'victim@example.com', 'name': 'V', 'role': 'attendee',
                                                   'send_email': True}).json()
     assert r['mail']['status'] == 'not_allowed'
-    r = att.post('/api/admin/mine/members/csv', json={'send_email': True, 'text': 'victim2@example.com,V2'}).json()
+    r = att.post(f'/api/admin/{mine}/members/csv', json={'send_email': True, 'text': 'victim2@example.com,V2'}).json()
     assert [x['mail']['status'] for x in r] == ['not_allowed']
-    assert att.get('/api/admin/mine/mail-status').json()['configured'] is False
+    assert att.get(f'/api/admin/{mine}/mail-status').json()['configured'] is False
     assert not smtp[1]
 
 
@@ -226,14 +227,14 @@ def test_invited_accounts_never_send_even_if_listed(setup, smtp, monkeypatch):
     c, path = setup
     att = TestClient(api.app)
     att.post('/api/login', json={'email': 'attendee@example.com', 'password': seed.PASSWORD})
-    att.post('/api/conferences', json={'slug': 'mine', 'name': '내 학회', 'start_date': '2026-11-17',
-                                       'end_date': '2026-11-17'})
+    mine = att.post('/api/conferences', json={'name': '내 학회', 'start_date': '2026-11-17',
+                                              'end_date': '2026-11-17'}).json()['slug']
     monkeypatch.setenv(invite_mail.SENDERS_ENV, 'organizer@example.com, ops@example.org')
     before = users(path)
     # 허용된 주소로 계정을 만들면 그 비밀번호를 초대한 사람이 받는다 → 막는다 (한 명이든 CSV든)
-    r = att.post('/api/admin/mine/members', json={'email': 'OPS@example.org', 'name': 'O', 'role': 'attendee'})
+    r = att.post(f'/api/admin/{mine}/members', json={'email': 'OPS@example.org', 'name': 'O', 'role': 'attendee'})
     assert r.status_code == 409 and 'temp_password' not in r.text
-    r = att.post('/api/admin/mine/members/csv', json={'text': 'a@example.com,A\nops@example.org,O'})
+    r = att.post(f'/api/admin/{mine}/members/csv', json={'text': 'a@example.com,A\nops@example.org,O'})
     assert r.status_code == 409 and users(path) == before
     # 허용 목록에 들기 전에 초대로 만들어진 계정: 비밀번호를 아는 사람이 있으므로 보내지 못한다
     monkeypatch.setenv(invite_mail.SENDERS_ENV, 'organizer@example.com')
@@ -241,10 +242,10 @@ def test_invited_accounts_never_send_even_if_listed(setup, smtp, monkeypatch):
     monkeypatch.setenv(invite_mail.SENDERS_ENV, 'organizer@example.com, later@example.org')
     later = TestClient(api.app)
     assert later.post('/api/login', json={'email': 'later@example.org', 'password': made['temp_password']}).status_code == 200
-    later.post('/api/conferences', json={'slug': 'later-conf', 'name': 'L', 'start_date': '2026-11-17',
-                                         'end_date': '2026-11-17'})
-    assert later.get('/api/admin/later-conf/mail-status').json()['configured'] is False
-    r = later.post('/api/admin/later-conf/members', json={'email': 'x@example.com', 'name': 'X', 'role': 'attendee',
+    lc = later.post('/api/conferences', json={'name': 'L', 'start_date': '2026-11-17',
+                                              'end_date': '2026-11-17'}).json()['slug']
+    assert later.get(f'/api/admin/{lc}/mail-status').json()['configured'] is False
+    r = later.post(f'/api/admin/{lc}/members', json={'email': 'x@example.com', 'name': 'X', 'role': 'attendee',
                                                           'send_email': True}).json()
     assert r['mail']['status'] == 'not_allowed' and not smtp[1]
 

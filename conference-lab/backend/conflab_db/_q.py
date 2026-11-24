@@ -13,8 +13,8 @@ def run(conn: sqlite3.Connection, sql: str, params: Params = ()) -> sqlite3.Curs
         return conn.execute(sql, params)
     except sqlite3.IntegrityError as e:
         if "UNIQUE constraint failed" in str(e):
-            raise Conflict(str(e)) from e
-        raise ValidationError(str(e)) from e
+            raise Conflict("이미 등록된 항목입니다. 중복된 값을 확인해 주세요.") from e
+        raise ValidationError("저장할 수 없는 입력값입니다. 필수 항목과 연결된 자료를 확인해 주세요.") from e
 
 
 def insert(conn: sqlite3.Connection, sql: str, params: Params = ()) -> int:

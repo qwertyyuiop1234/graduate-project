@@ -203,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--expansion-only", action="store_true", help="101·102호가 이미 실제 프로그램일 때 103·104·105호만 반영")
     p.add_argument("--base-only", action="store_true",
                    help="101·102호(덱 20개)만 반영. 103·104호는 가상 그대로 두고, 나중에 --expansion-only로 넓힐 수 있음")
-    p.add_argument("--slug", default="acl2026-fictional")
+    p.add_argument("--slug", default=conference.DEMO_SLUG)
     args = p.parse_args(argv)
     if (args.pack is None) == (args.program is None):
         p.error("give either a pack file or --program DIR")

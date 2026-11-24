@@ -16,7 +16,6 @@ from . import invite_mail
 
 
 class ConferenceIn(BaseModel):
-    slug: str
     name: str
     start_date: str
     end_date: str
@@ -99,6 +98,9 @@ def build_router(db: Callable, current_user: Callable) -> APIRouter:
 
     def organizer_conf(slug: str, conn: sqlite3.Connection, user_id: int) -> dict:
         conf = conference.get_conference_by_slug(conn, slug)
+        # 멤버가 아니면 학회가 있는지도 알리지 않는다 (없는 주소와 같은 404). 멤버인데 주최자가 아니면 403
+        if not auth.roles_of(conn, user_id, conf["id"]):
+            raise NotFound("conference")
         auth.require_role(conn, user_id, conf["id"], "organizer")
         return conf
 
@@ -130,7 +132,14 @@ def build_router(db: Callable, current_user: Callable) -> APIRouter:
     @router.post("/api/conferences/join")
     def join(body: JoinIn, user_id: int = Depends(current_user), conn: sqlite3.Connection = Depends(db)) -> dict:
         with conn:
-            conf = members.join_by_code(conn, user_id, body.code)
+            members.check_join_attempts(conn, user_id)
+        try:
+            with conn:
+                conf = members.join_by_code(conn, user_id, body.code)
+        except NotFound:
+            with conn:
+                members.record_failed_join(conn, user_id)
+            raise
         return {"slug": conf["slug"], "name": conf["name"]}
 
     # ------------------------------------------------------------ conference info and join code

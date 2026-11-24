@@ -9,9 +9,8 @@ import { Button } from "@astryxdesign/core/Button";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import {
-  DropdownMenu, DropdownMenuDivider, DropdownMenuGroup, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem,
+  DropdownMenu, DropdownMenuDivider, DropdownMenuItem,
 } from "@astryxdesign/core/DropdownMenu";
-import { THEME_MODES, setThemeMode, useThemeMode } from "./ui/themeMode.js";
 import { api, ApiError, DEFAULT_SLUG, clearPending, flushPending } from "./api.js";
 import { conferencePhase, fmtDay, hhmm, isEnded, isLive, sameDay, syncDemoNow, tsAbs, useClock } from "./now.js";
 import {
@@ -28,9 +27,12 @@ import ProfileDialog from "./ProfileDialog.jsx";
 import ProfileSetup, { laterKey } from "./ProfileSetup.jsx";
 import Admin from "./admin/Admin.jsx";
 import ConferenceList from "./admin/ConferenceList.jsx";
+import MyTalks from "./MyTalks.jsx";
 
 const ST_TOAST = { attend: "내 일정에 추가함 · 참석", material_only: "자료만 저장으로 바꿈" };
 const NAV = [["home", "홈", "home", ""], ["timetable", "시간표", "grid", "timetable"], ["mine", "내 일정", "cal", "mine"], ["research", "내 연구", "user", "research"]];
+const SPEAKER_NAV = ["my-talks", "내 발표", "present", "my-talks"]; // 발표자 역할이 있을 때만 '내 연구' 옆에
+const ADMIN_NAV = ["admin", "관리", "gear", "admin/members"]; // 주최자: 내 일정·내 연구 대신 관리 (2026-11-19 사용자 결정)
 
 export default function App() {
   const phone = useIsPhone();
@@ -49,6 +51,7 @@ function Shell({ phone }) {
   const [conf, setConf] = useState(null);
   const [mine, setMine] = useState(null);
   const [error, setError] = useState("");
+  const [noAccess, setNoAccess] = useState(false); // 없는 학회이거나 멤버가 아님 (서버는 둘 다 404로 답한다)
   const [profileOpen, setProfileOpen] = useState(false); // 연구 프로필 수정 창 (처음 입력은 profile-setup 화면)
   const [loc, setLoc] = useState(null); // 위치 시트 대상 (호실 코드 또는 장소 이름)
   const [bottomBar, setBottomBar] = useState(null);
@@ -70,7 +73,7 @@ function Shell({ phone }) {
   useEffect(() => { window.scrollTo(0, 0); }, [pageKey]);
   // 발표 상세의 '‹ 시간표 / ‹ 홈 / ‹ 내 일정' (들어온 곳, §2.1): 발표가 아닌 마지막 화면을 기억한다
   const lastPage = useRef({ page: "timetable", hash: null });
-  if (["home", "timetable", "mine", "research"].includes(route.page)) lastPage.current = { page: route.page, hash: window.location.hash };
+  if (["home", "timetable", "mine", "research", "my-talks", "admin"].includes(route.page)) lastPage.current = { page: route.page, hash: window.location.hash };
 
   // 알림: Astryx 토스트. 오류는 닫기를 눌러야 닫힌다. opts.undo가 있으면 [되돌리기], opts.action {label, href|onClick}이면 그 버튼
   const notify = useCallback((msg, tone, opts = {}) => {
@@ -97,6 +100,7 @@ function Shell({ phone }) {
       const { saved: flushed, stale } = await flushPending(user.id);
       setMe(user); // 학회 정보를 못 불러와도 오류를 보여 줄 수 있게 먼저 정한다
       setError("");
+      setNoAccess(false);
       if (!slug) {
         setConf(null);
         setMine(null);
@@ -112,7 +116,8 @@ function Shell({ phone }) {
       if (e instanceof ApiError && e.status === 401) setMe(null);
       else {
         setConf(null);
-        setError(e.status === 403 ? "이 학회의 멤버가 아님 · 내 학회 목록에서 참가 코드로 입장할 수 있음" : e.message);
+        if (e.status === 404 || e.status === 403) setNoAccess(true);
+        else setError(e.message);
       }
     }
   }, [notify, slug]);
@@ -297,11 +302,17 @@ function Shell({ phone }) {
   }, [me, mine, route.page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fictional = !!conf && (!!conf.conference.is_fictional || /\(가상\)/.test(conf.conference.name || ""));
-  const BACK_LABEL = { home: "홈", timetable: "시간표", mine: "내 일정", research: "내 연구" };
+  const BACK_LABEL = { home: "홈", timetable: "시간표", mine: "내 일정", research: "내 연구", "my-talks": "내 발표", admin: "관리" };
   const back = lastPage.current;
   const backTo = { page: back.page, label: BACK_LABEL[back.page], href: back.hash || `${base}/timetable` };
   const phase = conf ? conferencePhase(conf.conference, clock) : null;
   const isOrganizer = !!conf?.roles?.includes("organizer");
+  const isSpeaker = !!conf?.roles?.includes("speaker");
+  const nav = [
+    ...(isOrganizer ? NAV.filter(([k]) => k !== "mine" && k !== "research") : NAV),
+    ...(isSpeaker ? [SPEAKER_NAV] : []),
+    ...(isOrganizer ? [ADMIN_NAV] : []),
+  ];
 
   const ctx = conf && me ? {
     me, conf, mine, profile: mine?.profile || null, slug, base, route, query: route.query,
@@ -336,12 +347,20 @@ function Shell({ phone }) {
   let body = null;
   if (page === "list") body = skipping ? <div className="v4-center" role="status" aria-label="불러오는 중"><Spinner size="lg" /></div> : <ConferenceList notify={notify} />;
   else if (page === "notfound") body = <main className="v4-main"><Banner status="warning" title="없는 주소임" endContent={<Button size="sm" label="내 학회 목록" href="#/" />} /></main>;
-  else if (error) body = <main className="v4-main"><Banner status="error" title={`불러오지 못함 · ${error}`} endContent={<Button size="sm" label="내 학회 목록" href="#/" />} /></main>;
+  else if (noAccess) {
+    body = (
+      <main className="v4-main">
+        <Banner status="warning" title="없거나 들어갈 수 없는 학회" description="참가 코드가 있으면 입장할 수 있음"
+          endContent={<><Button size="sm" variant="primary" label="참가 코드로 입장" href="#/?join=1" /><Button size="sm" label="내 학회 목록" href="#/" /></>} />
+      </main>
+    );
+  } else if (error) body = <main className="v4-main"><Banner status="error" title={`불러오지 못함 · ${error}`} endContent={<Button size="sm" label="내 학회 목록" href="#/" />} /></main>;
   else if (!ctx) body = <div className="v4-center" role="status" aria-label="불러오는 중"><Spinner size="lg" /></div>;
   else if (page === "home") body = <Home {...ctx} />;
   else if (page === "timetable") body = <Timetable {...ctx} />;
   else if (page === "mine") body = <MySchedule {...ctx} />;
   else if (page === "research") body = <Research {...ctx} />;
+  else if (page === "my-talks") body = <MyTalks {...ctx} onChanged={load} />;
   else if (page === "profile-setup") body = <ProfileSetup {...ctx} />;
   else if (page === "talk") body = <Talk key={`${me.id}:${route.id}`} talkId={route.id} tab={route.tab} {...ctx} />;
   else if (page === "admin") {
@@ -380,7 +399,7 @@ function Shell({ phone }) {
                 )}
                 startContent={ctx ? (
                   <div className="v4-dtabs">
-                    {NAV.map(([k, label, , path]) => (
+                    {nav.map(([k, label, , path]) => (
                       <TopNavItem key={k} className="v4-dtab" label={label} href={`${base}/${path}`} isSelected={page === k} />
                     ))}
                   </div>
@@ -399,9 +418,9 @@ function Shell({ phone }) {
 
         {body}
 
-        {phone && ctx && page !== "admin" && page !== "profile-setup" && (bottomBar ? <div className="v4-bbar">{bottomBar}</div> : (
+        {phone && ctx && page !== "profile-setup" && (bottomBar ? <div className="v4-bbar">{bottomBar}</div> : (
           <nav className="v4-bnav" aria-label="주 메뉴">
-            {NAV.map(([k, label, ic, path]) => (
+            {nav.map(([k, label, ic, path]) => (
               <a key={k} href={`${base}/${path}`} aria-current={navOn(k)}><Ico name={ic} size={24} /><span>{label}</span></a>
             ))}
           </nav>
@@ -438,13 +457,11 @@ function ConfMenu({ conf }) {
   );
 }
 
-/** 계정 ▾ 메뉴: 연구 프로필 · 관리(주최자) · 화면 테마 · 로그아웃 */
+/** 계정 ▾ 메뉴: 연구 프로필 · 내 연구(주최자 아님) · 내 학회 목록 · 로그아웃. 관리는 머리줄 탭으로 (주최자) */
 function AccountMenu({ me, ctx, base, isOrganizer, onProfile, onLogout, phone }) {
   const name = me?.name || "계정";
-  const theme = useThemeMode();
   return (
-    // 화면 테마 3줄이 늘어 기본 최대 높이(300px)면 로그아웃이 스크롤 아래로 숨으므로 늘린다 (화면 높이가 여전히 상한)
-    <DropdownMenu alignment="end" menuWidth={220} menuMaxHeight={520}
+    <DropdownMenu alignment="end" menuWidth={220}
       header={<p className="v4-t-meta v4-ink2" style={{ margin: 0, padding: "8px 12px 4px" }}>{name} · {me?.email}</p>}
       renderTrigger={(p) => (
         <button {...p} type="button" className="v4-acct" aria-label={`계정 메뉴: ${name}`}>
@@ -454,15 +471,8 @@ function AccountMenu({ me, ctx, base, isOrganizer, onProfile, onLogout, phone })
         </button>
       )}>
       {ctx && <DropdownMenuItem label="연구 프로필" onClick={onProfile} />}
-      {ctx && <DropdownMenuItem label="내 연구" href={`${base}/research`} />}
-      {isOrganizer && <DropdownMenuItem label="관리" href={`${base}/admin/members`} />}
+      {ctx && !isOrganizer && <DropdownMenuItem label="내 연구" href={`${base}/research`} />}
       <DropdownMenuItem label="내 학회 목록" href="#/" />
-      <DropdownMenuDivider />
-      <DropdownMenuGroup title="화면">
-        <DropdownMenuRadioGroup label="화면 테마" value={theme} onChange={setThemeMode}>
-          {THEME_MODES.map(([v, l]) => <DropdownMenuRadioItem key={v} value={v} label={l} />)}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuGroup>
       <DropdownMenuDivider />
       <DropdownMenuItem label="로그아웃" onClick={onLogout} />
     </DropdownMenu>
