@@ -117,7 +117,8 @@ def _retrieve_in_deck(profile: dict, deck_ids: list[str], slides_all: list[dict]
 
 
 def cmd_analyze(args) -> int:
-    from .analyze import CONDITIONS, result_path, run_one, save
+    from .analyze import CONDITIONS, run_one
+    from .report import result_path, save
     from .extract import load_slides
     from .llm import LLMError, QuotaExceeded
 
@@ -173,11 +174,12 @@ def cmd_analyze(args) -> int:
 
 
 def cmd_verify(args) -> int:
-    from .analyze import STRUCTURED, load_results, save
+    from .analyze import STRUCTURED
     from .collect import load_decks
     from .extract import load_slides
     from .judge import available_judge
     from .llm import Gate
+    from .report import load_results, save
     from .verify import MiniCheckFT5, status_counts, verify_record
 
     records = [r for r in load_results(args.analyses) if r["condition"] in STRUCTURED]
@@ -327,7 +329,7 @@ REAL_NOTE = "실제 공개 발표자료 · 실제 파이프라인 결과 (학회
 
 def _all_records(args, verified_for: tuple[str, ...] = ("B1", "ours_a", "ours_b")) -> dict:
     """(profile, deck, condition, sample) → record. verified_for 조건은 검증본이 있으면 검증본, 나머지는 원본."""
-    from .analyze import load_results
+    from .report import load_results
 
     recs = {}
     for r in load_results(args.analyses):
@@ -946,8 +948,8 @@ def cmd_b2_kit(args) -> int:
 def cmd_b2_import(args) -> int:
     import datetime
 
-    from .analyze import result_path, save
     from .collect import load_decks
+    from .report import result_path, save
 
     if args.deck not in {d.deck_id for d in load_decks(args.decks)}:
         print(f"unknown deck {args.deck} (not in {args.decks})", file=sys.stderr)

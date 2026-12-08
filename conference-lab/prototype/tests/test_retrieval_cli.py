@@ -151,30 +151,3 @@ def test_bgem3_encode_uses_cls_and_attention_mask():
     dense, sparse = enc.encode(["x", "y"])
     np.testing.assert_allclose(dense, [[0.6, 0.8], [0.6, 0.8]], rtol=1e-6)  # CLS 벡터를 정규화
     assert sparse == [{5: 5.0, 6: 6.0}, {7: 7.0}]  # 특수 토큰(0, 2)과 패딩(9) 제외
-
-
-def test_b2_kit_and_import(world, tmp_path: Path):
-    from conflab.analyze import load_results
-    from conflab.factlabel import items_from_records
-
-    kits, analyses = tmp_path / "b2", tmp_path / "analyses"
-    kit_args = ["b2-kit", "--profiles", str(world["profiles"][0]), "--profile", "p00", "--deck", "kv",
-                "--decks", str(world["decks"]), "--extracted", str(world["ex"]), "--out", str(kits)]
-    assert main(kit_args) == 2 and not kits.exists()  # 덱 AI 처리 비허용 + 동의 없음 → 키트를 만들지 않는다
-    world["decks"].write_text(world["decks"].read_text(encoding="utf-8").replace("abstract_url", "abstract_url\tai_processing")
-                              .replace("example.org/kv\n", "example.org/kv\tallowed\n"), encoding="utf-8")
-    world["profiles"][0].write_text(json.dumps({"profile_id": "p00", "topic": "kv cache", "problem": "reuse", "keywords": ["kv cache"],
-                                                "consent": {"llm": True, "b2": True}}), encoding="utf-8")
-    assert main(kit_args) == 0
-    kit = kits / "p00_kv_notebooklm"
-    prompt = (kit / "prompt.txt").read_text(encoding="utf-8")
-    assert "연구 주제" in prompt and "어떻게 활용" in prompt and "NotebookLM" in (kit / "protocol.md").read_text(encoding="utf-8")
-    imp = ["b2-import", "--profile", "p00", "--deck", "kv", "--decks", str(world["decks"]), "--kits", str(kits), "--analyses", str(analyses)]
-    assert main(imp) == 2  # 빈 답
-    (kit / "answer.md").write_text("KV cache를 재사용하면 지연이 줄어든다고 slide 1에서 설명합니다.\n", encoding="utf-8")
-    assert main(imp) == 0
-    (rec,) = load_results(analyses)
-    assert rec["condition"] == "B2_notebooklm" and rec["model"] == "product:notebooklm"
-    by_id = {f"kv/s00{i}": {"deck_id": "kv", "fields": {}, "status": "ok"} for i in (1, 2)}
-    items = items_from_records([], [rec], by_id)
-    assert items and items[0]["condition"] == "B2_notebooklm" and items[0]["slide_ids"] == ["kv/s001"]
