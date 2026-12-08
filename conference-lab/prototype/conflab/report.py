@@ -15,13 +15,32 @@ import json
 import os
 from pathlib import Path
 
-from .factlabel import highlight
-from .verify import slide_fields
+from .textutil import highlight, slide_fields
 
 COND_NAMES = {"B0": "B0 범용 사용 (지시문 없음)", "B2_notebooklm": "B2 NotebookLM (고정 스크립트)",
               "B2_chatgpt": "B2 ChatGPT Projects (고정 스크립트)",
               "B1": "B1 스키마 + 지시문 (검증 없음)",
               "ours_a": "Ours (a) 검색한 슬라이드만", "ours_b": "Ours (b) 덱 전체 + 검색 힌트"}
+
+
+def result_path(out_dir: Path, pid: str, deck_id: str, condition: str, sample: int) -> Path:
+    return out_dir / pid / deck_id / condition / f"s{sample}.json"
+
+
+def save(record: dict, out_dir: Path) -> Path:
+    path = result_path(out_dir, record["profile_id"], record["deck_id"], record["condition"], record["sample"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
+def load_results(out_dir: Path) -> list[dict]:
+    if not out_dir.exists():
+        return []
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(out_dir.glob("*/*/*/s*.json"))]
+
 
 _CSS = """
 :root { --bg:#fafaf9; --fg:#1c1917; --muted:#57534e; --line:#d6d3d1; --card:#ffffff; --accent:#1d4ed8; --ok:#15803d; --warn:#b45309; --mark:#fde68a; --ai:#6d28d9; }

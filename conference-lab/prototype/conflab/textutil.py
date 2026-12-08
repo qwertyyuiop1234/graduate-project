@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 import unicodedata
 from collections import Counter
@@ -60,3 +61,21 @@ def word_recall(reference: str, hypothesis: str) -> float | None:
     hyp = Counter(tokens(hypothesis))
     hit = sum(min(count, hyp[word]) for word, count in ref.items())
     return hit / total
+
+
+def slide_fields(slide: dict) -> dict[str, str]:
+    """슬라이드의 T1(text_layer·pptx·notes)·T2(ocr) 필드 텍스트."""
+    fields = slide.get("fields") or {}
+    return {n: fields[n].get("text", "") for n in ("text_layer", "pptx", "notes", "ocr") if n in fields}
+
+
+def highlight(text: str, quote: str) -> str:
+    """slide 텍스트에서 quote의 첫 단어~끝 단어 구간을 <mark>로. 못 찾으면 그대로 (escape)."""
+    words = [w for w in re.findall(r"[^\W_]+", quote or "")]
+    if len(words) < 3:
+        return html.escape(text)
+    pat = r"[^\w]+".join(re.escape(w) for w in words)
+    m = re.search(pat, text, flags=re.IGNORECASE)
+    if not m:
+        return html.escape(text)
+    return html.escape(text[: m.start()]) + "<mark>" + html.escape(text[m.start(): m.end()]) + "</mark>" + html.escape(text[m.end():])

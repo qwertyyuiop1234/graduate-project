@@ -572,7 +572,11 @@ def main(argv: list[str] | None = None) -> int:
     add_worker_parser(sub)
 
     args = p.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except NotImplementedError as e:  # 공개 저장소에서 제외한 모듈 (생성·검증 로직)
+        print(f"error: {e} — 이 명령은 공개 저장소에서 제외된 구현이 필요하다", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

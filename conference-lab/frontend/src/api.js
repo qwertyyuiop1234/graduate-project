@@ -136,7 +136,9 @@ export async function flushPending(userId) {
 
 // 실시간 AI 작업(분석·요약·추천)이 끝날 때까지 상태를 확인한다. 서버가 작업을 줄 세우고, 작업자가 처리한다.
 // onStep: 진행 단계 문구. cancelled(): true면 그만 본다 (화면을 떠난 경우). 실패하면 작업자가 남긴 이유로 오류.
-export async function waitJob(jobId, { onStep, cancelled, every = 1500, limit = 6 * 60 * 1000 } = {}) {
+// limit: 서버가 작업을 끝내는 상한(대기 QUEUE_MAX_AGE 600초 + 실행 RUN_MAX_AGE 900초, backend/conflab_db/jobs.py)보다
+// 조금 길게 둔다. 서버는 그 안에 작업을 done 또는 failed로 끝내므로, 화면이 먼저 포기해 성공한 작업을 놓치지 않는다.
+export async function waitJob(jobId, { onStep, cancelled, every = 1500, limit = 26 * 60 * 1000 } = {}) {
   const t0 = Date.now();
   for (;;) {
     if (cancelled?.()) return null;
