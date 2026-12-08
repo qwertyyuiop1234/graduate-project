@@ -8,7 +8,7 @@
 - 1주차: 덱 수집 → 매니페스트 → 슬라이드 단위 추출(텍스트 레이어·PPTX·노트·OCR) → 추출 품질 라벨 도구.
 - 2주차: 검색 비교(BM25 / bge-m3 dense·sparse / RRF / 리랭커) → 관련도 라벨 풀·HTML → nDCG 등 지표.
 
-- 생성·검증·평가: Gemini(`gemini-3.8-flash`)로 B0·B1·ours_a·ours_b 생성 → 코드 검사·MiniCheck·(있으면) Claude 판정 → 사실 근거 라벨·프로필 주인 비교 평가·리포트·worked example → 백엔드 데모 묶음.
+- 생성·검증·평가 (구현은 공개 저장소에서 제외, 저장소 루트 README의 '공개 범위' 참고): Gemini(`gemini-3.8-flash`)로 B0·B1·ours_a·ours_b 생성 → 코드 검사·MiniCheck·(있으면) Claude 판정 → 사실 근거 라벨·프로필 주인 비교 평가·리포트·worked example → 백엔드 데모 묶음.
 
 ## 준비
 
