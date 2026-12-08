@@ -285,9 +285,27 @@ def _image_file(image_path: str | None) -> Path | None:
     macOS는 한글 경로를 NFD로 돌려주기도 하므로(묶음의 image_path) 손으로 적은 CONFLAB_IMAGE_ROOT(NFC)와 정규화해 비교한다."""
     if not image_path:
         return None
-    path = Path(image_path).resolve()
     roots = (_nfc(IMAGE_ROOT), _nfc(upload_root()))  # 실제 데모 덱 그림 · 발표자가 올린 PDF의 쪽 그림
-    return path if any(r in _nfc(path).parents for r in roots) and path.is_file() else None
+    path = Path(image_path).resolve()
+    if any(r in _nfc(path).parents for r in roots) and path.is_file():
+        return path
+    return _rebased(image_path)
+
+
+def _rebased(image_path: str) -> Path | None:
+    """다른 컴퓨터에서 만든 DB의 절대경로(예: /Users/누군가/.../extracted/<덱>/s001.png)를 이 컴퓨터의 폴더로 옮겨 찾는다.
+    경로에서 마지막 'extracted'·'uploads' 뒤 부분만 떼어 IMAGE_ROOT·upload_root() 아래에 붙인다. '..'은 받지 않는다."""
+    parts = _nfc(Path(image_path)).parts
+    for marker, root in (("extracted", IMAGE_ROOT), ("uploads", upload_root())):
+        if marker not in parts:
+            continue
+        tail = parts[len(parts) - parts[::-1].index(marker):]
+        if not tail or ".." in tail:
+            continue
+        cand = root.joinpath(*tail).resolve()
+        if _nfc(root) in _nfc(cand).parents and cand.is_file():
+            return cand
+    return None
 
 
 def _evidence(item: dict) -> list[dict]:

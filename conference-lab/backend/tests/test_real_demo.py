@@ -218,6 +218,18 @@ def test_image_root_matches_across_unicode_normalization(tmp_path, monkeypatch):
     assert api._image_file(str(png)) is None
 
 
+def test_image_path_from_another_computer_is_rebased(tmp_path, monkeypatch):
+    """팀원 DB의 절대경로(/Users/누군가/.../extracted/<덱>/sNNN.png)도 이 컴퓨터의 IMAGE_ROOT 아래 같은 파일로 찾는다."""
+    root = tmp_path / "extracted"
+    png = root / "deck" / "s001.png"
+    png.parent.mkdir(parents=True)
+    png.write_bytes(b"\x89PNG\r\n\x1a\n")
+    monkeypatch.setattr(api, "IMAGE_ROOT", root.resolve())
+    assert api._image_file("/Users/someone/proj/prototype/data.nosync/extracted/deck/s001.png") == png.resolve()
+    assert api._image_file("/Users/someone/extracted/deck/missing.png") is None
+    assert api._image_file("/Users/someone/extracted/../../etc/passwd") is None
+
+
 def test_image_url_only_when_file_exists(seeded):
     """다른 컴퓨터에서 만든 묶음처럼 이미지 파일이 없으면 image_url을 주지 않는다 (화면은 텍스트로 대신)."""
     path, pack_path, root = seeded

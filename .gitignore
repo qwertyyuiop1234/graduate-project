@@ -22,3 +22,9 @@ conference-lab/eval/profiles/
 # Python (uv)
 __pycache__/
 .venv/
+
+# 발표 덱 작업물·압축본, 목업 실험 (제출용 PDF는 docs/presentation/ 에 따로 둔다)
+conference-lab/docs/presentation/deck-final/
+conference-lab/docs/presentation/*.zip
+conference-lab/mockups/astryx-app/
+conference-lab/mockups/index-v4.html
